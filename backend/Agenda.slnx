@@ -4,6 +4,7 @@
     <Project Path="src/Agenda.Application/Agenda.Application.csproj" />
     <Project Path="src/Agenda.Domain/Agenda.Domain.csproj" />
     <Project Path="src/Agenda.Infrastructure/Agenda.Infrastructure.csproj" />
+    <Project Path="src/Agenda.Worker/Agenda.Worker.csproj" />
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/Agenda.Api.IntegrationTests/Agenda.Api.IntegrationTests.csproj" />
