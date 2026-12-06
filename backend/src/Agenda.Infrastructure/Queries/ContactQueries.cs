@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using Agenda.Application.Abstractions;
 using Agenda.Application.Common.Models;
 using Agenda.Application.Contacts;
@@ -12,7 +13,7 @@ namespace Agenda.Infrastructure.Queries;
 /// Lado de leitura do CQRS: SQL direto com Dapper, sem rastreamento do EF.
 /// Toda entrada vira parâmetro; a coluna de ordenação vem de uma lista fixa.
 /// </summary>
-public sealed class ContactQueries(NpgsqlDataSource dataSource) : IContactQueries
+public sealed partial class ContactQueries(NpgsqlDataSource dataSource) : IContactQueries
 {
     private const string SelectColumns = """
         SELECT id AS Id, name AS Name, email AS Email, phone AS Phone, is_favorite AS IsFavorite,
@@ -37,7 +38,7 @@ public sealed class ContactQueries(NpgsqlDataSource dataSource) : IContactQuerie
     public async Task<PagedResult<ContactDto>> ListAsync(Guid userId, GetContactsQuery query, CancellationToken ct)
     {
         var term = query.Search?.Trim();
-        var digits = term is null ? "" : new string(term.Where(char.IsAsciiDigit).ToArray());
+        var phoneDigits = ExtractPhoneDigits(term);
         var sortColumn = SortColumns.GetValueOrDefault(query.SortBy, "name");
         var direction = query.Descending ? "DESC" : "ASC";
 
@@ -54,7 +55,7 @@ public sealed class ContactQueries(NpgsqlDataSource dataSource) : IContactQuerie
         {
             UserId = userId,
             Pattern = string.IsNullOrEmpty(term) ? null : $"%{EscapeLike(term)}%",
-            DigitsPattern = string.IsNullOrEmpty(term) || digits.Length == 0 ? null : $"%{digits}%",
+            DigitsPattern = phoneDigits is null ? null : $"%{phoneDigits}%",
             query.PageSize,
             Offset = (query.Page - 1) * query.PageSize,
         };
@@ -94,6 +95,25 @@ public sealed class ContactQueries(NpgsqlDataSource dataSource) : IContactQuerie
 
         return rows.Select(r => new ContactHistoryEntryDto(r.Id, r.Action, r.Payload, r.OccurredAt)).ToList();
     }
+
+    /// <summary>
+    /// Só busca por telefone quando o termo parece um telefone (dígitos e pontuação de telefone);
+    /// assim "ana2@mail.com" não casa todo telefone com "2". Remove o DDI 55 de números colados completos.
+    /// </summary>
+    private static string? ExtractPhoneDigits(string? term)
+    {
+        if (string.IsNullOrEmpty(term) || !PhoneLike().IsMatch(term))
+            return null;
+
+        var digits = new string(term.Where(char.IsAsciiDigit).ToArray());
+        if (digits.Length > 11 && digits.StartsWith("55", StringComparison.Ordinal))
+            digits = digits[2..];
+
+        return digits.Length == 0 ? null : digits;
+    }
+
+    [GeneratedRegex(@"^[\d\s()+.\-]+$")]
+    private static partial Regex PhoneLike();
 
     /// <summary>Faz % e _ (curingas do LIKE) serem tratados como texto literal.</summary>
     private static string EscapeLike(string value)

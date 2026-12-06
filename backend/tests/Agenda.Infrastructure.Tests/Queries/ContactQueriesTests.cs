@@ -107,6 +107,21 @@ public class ContactQueriesTests(PostgresFixture fx)
         page.TotalCount.ShouldBe(0);
     }
 
+    [Theory]
+    [InlineData("ana2@mail.com")]          // e-mail com dígito não pode virar busca por telefone
+    [InlineData("+55 (11) 91234-5678")]    // telefone colado com DDI
+    public async Task Busca_por_telefone_so_quando_o_termo_parece_telefone(string term)
+    {
+        var userId = await UserWithContactsAsync(
+            C("Ana Souza", "ana2@mail.com", "11912345678"),
+            C("Bia Rocha", "bia@mail.com", "2122223333"),
+            C("Caio Lima", "caio@mail.com", "11922224444"));
+
+        var page = await Queries().ListAsync(userId, new GetContactsQuery(Search: term), default);
+
+        page.Items.Select(c => c.Name).ShouldBe(["Ana Souza"]);
+    }
+
     [Fact]
     public async Task GetById_de_outro_usuario_retorna_null()
     {
