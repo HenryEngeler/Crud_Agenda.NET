@@ -18,6 +18,6 @@ public sealed class DeleteContactHandler(
         contacts.Remove(contact);
 
         await unitOfWork.SaveChangesAsync(ct);
-        await publisher.PublishAndClearAsync(contact, ct);
+        await publisher.PublishAndClearAsync(contact);
     }
 }

@@ -59,6 +59,17 @@ public class CreateContactTests
     }
 
     [Fact]
+    public async Task Publicacao_apos_commit_ignora_cancelamento_da_request()
+    {
+        using var cts = new CancellationTokenSource();
+        _f.Uow.SaveChangesAsync(Arg.Any<CancellationToken>()).Returns(_ => { cts.Cancel(); return Task.CompletedTask; });
+
+        await Handler().Handle(ValidCommand(), cts.Token);
+
+        await _f.Publisher.Received(1).PublishAsync(Arg.Any<IReadOnlyCollection<IDomainEvent>>(), CancellationToken.None);
+    }
+
+    [Fact]
     public async Task Falha_ao_salvar_nao_publica()
     {
         _f.Uow.SaveChangesAsync(Arg.Any<CancellationToken>()).ThrowsAsync(new ConflictException("conflito"));

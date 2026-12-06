@@ -17,7 +17,7 @@ public sealed class ToggleFavoriteHandler(
         contact.ToggleFavorite(clock.UtcNow);
 
         await unitOfWork.SaveChangesAsync(ct);
-        await publisher.PublishAndClearAsync(contact, ct);
+        await publisher.PublishAndClearAsync(contact);
 
         return contact.ToDto();
     }

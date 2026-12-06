@@ -30,7 +30,7 @@ public sealed class CreateContactHandler(
         contacts.Add(contact);
 
         await unitOfWork.SaveChangesAsync(ct);
-        await publisher.PublishAndClearAsync(contact, ct);
+        await publisher.PublishAndClearAsync(contact);
 
         return contact.ToDto();
     }

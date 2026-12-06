@@ -31,7 +31,7 @@ public sealed class UpdateContactHandler(
         contact.Update(name, email, phone, clock.UtcNow);
 
         await unitOfWork.SaveChangesAsync(ct);
-        await publisher.PublishAndClearAsync(contact, ct);
+        await publisher.PublishAndClearAsync(contact);
 
         return contact.ToDto();
     }
