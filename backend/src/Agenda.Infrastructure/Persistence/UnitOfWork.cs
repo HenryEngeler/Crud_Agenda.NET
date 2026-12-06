@@ -1,0 +1,42 @@
+using Agenda.Application.Abstractions;
+using Agenda.Domain.Exceptions;
+using Agenda.Infrastructure.Persistence.Configurations;
+using Microsoft.EntityFrameworkCore;
+using Npgsql;
+
+namespace Agenda.Infrastructure.Persistence;
+
+/// <summary>
+/// Confirma a transação e traduz erros do banco em regras de negócio: concorrência otimista (xmin)
+/// e violação de índice único (corrida entre duas requisições que passaram pela pré-checagem).
+/// </summary>
+public sealed class UnitOfWork(AgendaDbContext db) : IUnitOfWork
+{
+    private const string UniqueViolation = "23505";
+
+    private static readonly Dictionary<string, string> UniqueIndexMessages = new()
+    {
+        [ContactConfiguration.UniqueEmailIndex] = "Você já possui um contato com este e-mail.",
+        [ContactConfiguration.UniquePhoneIndex] = "Você já possui um contato com este telefone.",
+        [UserConfiguration.UniqueEmailIndex] = "Já existe uma conta com este e-mail.",
+    };
+
+    public async Task SaveChangesAsync(CancellationToken ct)
+    {
+        try
+        {
+            await db.SaveChangesAsync(ct);
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            throw new ConflictException("O contato foi alterado por outra operação. Recarregue e tente novamente.");
+        }
+        catch (DbUpdateException ex) when (ex.InnerException is PostgresException { SqlState: UniqueViolation } pg)
+        {
+            throw new ConflictException(
+                pg.ConstraintName is not null && UniqueIndexMessages.TryGetValue(pg.ConstraintName, out var message)
+                    ? message
+                    : "Registro duplicado.");
+        }
+    }
+}

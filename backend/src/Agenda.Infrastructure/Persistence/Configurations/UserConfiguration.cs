@@ -7,6 +7,8 @@ namespace Agenda.Infrastructure.Persistence.Configurations;
 
 internal sealed class UserConfiguration : IEntityTypeConfiguration<User>
 {
+    public const string UniqueEmailIndex = "ix_users_email";
+
     public void Configure(EntityTypeBuilder<User> builder)
     {
         builder.ToTable("users");
@@ -26,6 +28,6 @@ internal sealed class UserConfiguration : IEntityTypeConfiguration<User>
         builder.Property(u => u.PasswordHash).IsRequired();
         builder.Property(u => u.CreatedAt).IsRequired();
 
-        builder.HasIndex(u => u.Email).IsUnique().HasDatabaseName("ix_users_email");
+        builder.HasIndex(u => u.Email).IsUnique().HasDatabaseName(UniqueEmailIndex);
     }
 }
