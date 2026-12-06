@@ -72,6 +72,7 @@ public static class DependencyInjection
 
         services.AddSingleton<RabbitMqConnection>();
         services.AddSingleton<IEventPublisher, RabbitMqEventPublisher>();
+        services.AddScoped<ContactAuditWriter>(); // usado pelo AuditConsumerService (Worker)
 
         return services;
     }
