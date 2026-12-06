@@ -19,17 +19,13 @@ public static class ApiServiceCollectionExtensions
     public static IServiceCollection AddApiServices(this IServiceCollection services, IConfiguration configuration)
     {
         services.AddControllers(options =>
-                // Erros de binding usam o nome JSON (camelCase), igual aos erros de validação.
-                options.ModelMetadataDetailsProviders.Add(new SystemTextJsonValidationMetadataProvider()))
-            .ConfigureApiBehaviorOptions(options => options.InvalidModelStateResponseFactory = context =>
             {
-                var problem = new ValidationProblemDetails(context.ModelState)
-                {
-                    Status = StatusCodes.Status400BadRequest,
-                    Title = "Dados inválidos.",
-                };
-                return new BadRequestObjectResult(problem) { ContentTypes = { "application/problem+json" } };
-            });
+                // Erros de binding usam o nome JSON (camelCase), igual aos erros de validação.
+                options.ModelMetadataDetailsProviders.Add(new SystemTextJsonValidationMetadataProvider());
+                InvalidModelStateResponse.Localize(options.ModelBindingMessageProvider);
+            })
+            .AddJsonOptions(options => options.AllowInputFormatterExceptionMessages = false)
+            .ConfigureApiBehaviorOptions(options => options.InvalidModelStateResponseFactory = InvalidModelStateResponse.Create);
 
         services.AddProblemDetails();
         services.AddExceptionHandler<GlobalExceptionHandler>();

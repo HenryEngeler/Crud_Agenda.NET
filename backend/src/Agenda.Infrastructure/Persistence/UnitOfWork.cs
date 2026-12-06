@@ -1,4 +1,5 @@
 using Agenda.Application.Abstractions;
+using Agenda.Application.Common.Exceptions;
 using Agenda.Domain.Exceptions;
 using Agenda.Infrastructure.Persistence.Configurations;
 using Microsoft.EntityFrameworkCore;
@@ -13,6 +14,8 @@ namespace Agenda.Infrastructure.Persistence;
 public sealed class UnitOfWork(AgendaDbContext db) : IUnitOfWork
 {
     private const string UniqueViolation = "23505";
+    private const string ForeignKeyViolation = "23503";
+    private const string ContactOwnerForeignKey = "fk_contacts_users_user_id";
 
     private static readonly Dictionary<string, string> UniqueIndexMessages = new()
     {
@@ -37,6 +40,12 @@ public sealed class UnitOfWork(AgendaDbContext db) : IUnitOfWork
                 pg.ConstraintName is not null && UniqueIndexMessages.TryGetValue(pg.ConstraintName, out var message)
                     ? message
                     : "Registro duplicado.");
+        }
+        catch (DbUpdateException ex) when (ex.InnerException is PostgresException
+                                           { SqlState: ForeignKeyViolation, ConstraintName: ContactOwnerForeignKey })
+        {
+            // Token válido de um usuário que não existe mais (ex.: banco recriado): trata como sessão inválida.
+            throw new AuthenticationFailedException("Sessão inválida ou expirada.");
         }
     }
 }

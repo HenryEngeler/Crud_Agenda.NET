@@ -26,6 +26,7 @@ public class ErrorHandlingTests(ApiFactory factory)
 
         response.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
         var problem = await response.ReadProblemAsync();
-        problem.Errors!.Keys.ShouldAllBe(k => k == "$" || char.IsLower(k.TrimStart('$', '.')[0]));
+        problem.Errors!.Keys.ShouldBeSubsetOf(["name", "email", "password"]);
+        problem.Errors.Values.SelectMany(v => v).ShouldAllBe(m => !m.Contains("System."));
     }
 }
