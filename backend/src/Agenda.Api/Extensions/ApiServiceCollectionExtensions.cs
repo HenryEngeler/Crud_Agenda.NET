@@ -7,6 +7,7 @@ using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.ModelBinding.Metadata;
 using Microsoft.Extensions.Options;
+using Microsoft.OpenApi;
 
 namespace Agenda.Api.Extensions;
 
@@ -54,7 +55,39 @@ public static class ApiServiceCollectionExtensions
 
         services.AddHealthChecks().AddDbContextCheck<AgendaDbContext>("postgres");
 
+        services.AddSwagger();
+
         return services;
+    }
+
+    private static void AddSwagger(this IServiceCollection services)
+    {
+        services.AddEndpointsApiExplorer();
+        services.AddSwaggerGen(options =>
+        {
+            options.SwaggerDoc("v1", new OpenApiInfo
+            {
+                Title = "Agenda de Contatos API",
+                Version = "v1",
+                Description = "CRUD de contatos (nome, e-mail e telefone) com autenticação JWT. " +
+                              "Cadastre-se em /api/auth/register, copie o accessToken e use o botão Authorize.",
+            });
+
+            var xml = Path.Combine(AppContext.BaseDirectory, $"{typeof(ApiServiceCollectionExtensions).Assembly.GetName().Name}.xml");
+            options.IncludeXmlComments(xml);
+
+            options.AddSecurityDefinition("Bearer", new OpenApiSecurityScheme
+            {
+                Type = SecuritySchemeType.Http,
+                Scheme = "bearer",
+                BearerFormat = "JWT",
+                Description = "Cole apenas o token (sem o prefixo 'Bearer').",
+            });
+            options.AddSecurityRequirement(document => new OpenApiSecurityRequirement
+            {
+                [new OpenApiSecuritySchemeReference("Bearer", document)] = [],
+            });
+        });
     }
 
     /// <summary>Token ausente, expirado ou inválido → 401 em ProblemDetails (em vez de corpo vazio).</summary>

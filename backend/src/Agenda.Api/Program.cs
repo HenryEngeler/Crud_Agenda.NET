@@ -14,6 +14,10 @@ var app = builder.Build();
 app.UseExceptionHandler();
 app.UseStatusCodePages();
 
+// Swagger habilitado em todos os ambientes para facilitar a avaliação (inclusive no Docker).
+app.UseSwagger();
+app.UseSwaggerUI(options => options.DocumentTitle = "Agenda de Contatos API");
+
 app.UseCors(ApiServiceCollectionExtensions.CorsPolicy);
 app.UseAuthentication();
 app.UseAuthorization();
