@@ -33,6 +33,17 @@ public class LoginTests
         _f.Hasher.DidNotReceiveWithAnyArgs().Verify(default!, default!);
     }
 
+    [Theory]
+    [InlineData("ninguem@mail.com")]
+    [InlineData("nao-e-email")]
+    public async Task Usuario_inexistente_executa_hash_para_igualar_tempo(string email)
+    {
+        await Should.ThrowAsync<AuthenticationFailedException>(
+            () => Handler().Handle(new LoginCommand(email, "Senha123"), CancellationToken.None));
+
+        _f.Hasher.Received(1).Hash("Senha123");
+    }
+
     [Fact]
     public async Task Senha_errada_lanca_AuthenticationFailed()
     {
