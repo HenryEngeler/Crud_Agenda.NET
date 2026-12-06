@@ -1,0 +1,65 @@
+using Agenda.Application.Abstractions;
+using Agenda.Infrastructure.Security;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Options;
+using Shouldly;
+
+namespace Agenda.Infrastructure.Tests;
+
+[Collection(PostgresCollection.Name)]
+public class DependencyInjectionTests(PostgresFixture fx)
+{
+    private IServiceProvider Build(Dictionary<string, string?> settings)
+    {
+        var configuration = new ConfigurationBuilder().AddInMemoryCollection(settings).Build();
+        var services = new ServiceCollection();
+        services.AddLogging();
+        services.AddInfrastructure(configuration);
+        return services.BuildServiceProvider(new ServiceProviderOptions { ValidateOnBuild = true, ValidateScopes = true });
+    }
+
+    private Dictionary<string, string?> ValidSettings() => new()
+    {
+        ["ConnectionStrings:Postgres"] = fx.ConnectionString,
+        ["Jwt:Issuer"] = "agenda-api",
+        ["Jwt:Audience"] = "agenda-web",
+        ["Jwt:Secret"] = "uma-chave-secreta-de-teste-com-32+bytes!",
+    };
+
+    [Fact]
+    public void Resolve_todos_os_ports()
+    {
+        using var scope = Build(ValidSettings()).CreateScope();
+        var sp = scope.ServiceProvider;
+
+        sp.GetRequiredService<IContactRepository>().ShouldNotBeNull();
+        sp.GetRequiredService<IUserRepository>().ShouldNotBeNull();
+        sp.GetRequiredService<IUnitOfWork>().ShouldNotBeNull();
+        sp.GetRequiredService<IContactQueries>().ShouldNotBeNull();
+        sp.GetRequiredService<IPasswordHasher>().ShouldNotBeNull();
+        sp.GetRequiredService<ITokenService>().ShouldNotBeNull();
+        sp.GetRequiredService<IDateTimeProvider>().ShouldNotBeNull();
+        sp.GetRequiredService<IEventPublisher>().ShouldNotBeNull();
+    }
+
+    [Fact]
+    public void Jwt_com_segredo_curto_falha_na_validacao()
+    {
+        var settings = ValidSettings();
+        settings["Jwt:Secret"] = "curto";
+
+        Should.Throw<OptionsValidationException>(
+            () => _ = Build(settings).GetRequiredService<IOptions<JwtOptions>>().Value);
+    }
+
+    [Fact]
+    public void Sem_connection_string_lanca()
+    {
+        var settings = ValidSettings();
+        settings.Remove("ConnectionStrings:Postgres");
+
+        Should.Throw<InvalidOperationException>(() => Build(settings))
+            .Message.ShouldContain("ConnectionStrings:Postgres");
+    }
+}
