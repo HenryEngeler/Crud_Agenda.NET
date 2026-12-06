@@ -11,6 +11,7 @@ public sealed record GetContactsQuery(
     string SortBy = "name",
     bool Descending = false) : IRequest<PagedResult<ContactDto>>
 {
+    public const int MaxPage = 100_000;
     public const int MaxPageSize = 50;
     public const int MaxSearchLength = 100;
 

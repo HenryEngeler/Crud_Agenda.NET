@@ -6,7 +6,8 @@ public sealed class GetContactsValidator : AbstractValidator<GetContactsQuery>
 {
     public GetContactsValidator()
     {
-        RuleFor(x => x.Page).GreaterThanOrEqualTo(1).WithMessage("A página deve ser maior ou igual a 1.");
+        RuleFor(x => x.Page).InclusiveBetween(1, GetContactsQuery.MaxPage)
+            .WithMessage($"A página deve estar entre 1 e {GetContactsQuery.MaxPage}.");
         RuleFor(x => x.PageSize).InclusiveBetween(1, GetContactsQuery.MaxPageSize)
             .WithMessage($"O tamanho da página deve estar entre 1 e {GetContactsQuery.MaxPageSize}.");
         RuleFor(x => x.SortBy).Must(s => s is not null && GetContactsQuery.AllowedSortFields.Contains(s))

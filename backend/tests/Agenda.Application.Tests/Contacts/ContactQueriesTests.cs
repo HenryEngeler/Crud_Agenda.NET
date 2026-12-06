@@ -69,6 +69,7 @@ public class GetContactsValidatorTests
     [InlineData(1, 0, "name", "PageSize")]
     [InlineData(1, 51, "name", "PageSize")]
     [InlineData(1, 10, "phone", "SortBy")]
+    [InlineData(100_001, 10, "name", "Page")]
     public void Parametros_invalidos(int page, int pageSize, string sortBy, string property)
         => _validator.Validate(new GetContactsQuery(page, pageSize, null, sortBy)).Errors
             .ShouldContain(e => e.PropertyName == property);
