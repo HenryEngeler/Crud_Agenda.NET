@@ -1,8 +1,10 @@
 <Solution>
   <Folder Name="/src/">
+    <Project Path="src/Agenda.Application/Agenda.Application.csproj" />
     <Project Path="src/Agenda.Domain/Agenda.Domain.csproj" />
   </Folder>
   <Folder Name="/tests/">
+    <Project Path="tests/Agenda.Application.Tests/Agenda.Application.Tests.csproj" />
     <Project Path="tests/Agenda.Domain.Tests/Agenda.Domain.Tests.csproj" />
   </Folder>
 </Solution>

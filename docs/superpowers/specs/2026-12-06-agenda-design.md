@@ -11,7 +11,7 @@ Toda a implementação é feita pelo Claude, em lotes pequenos (para não estour
 ## 2. Objetivos, não-objetivos e anti-objetivos
 
 **Objetivos**
-- Requisitos obrigatórios: regras de negócio e validações; repositórios, services, controllers, interfaces e DI; Entity Framework; libs acessórias (Dapper, AutoMapper, FluentValidation); Swagger; código organizado; testes de backend; uso forte de componentes no front.
+- Requisitos obrigatórios: regras de negócio e validações; repositórios, services, controllers, interfaces e DI; Entity Framework; libs acessórias (Dapper, Mapperly, FluentValidation); Swagger; código organizado; testes de backend; uso forte de componentes no front.
 - Diferenciais: CQRS, autenticação JWT, RabbitMQ, testes no front, Dockerfiles + docker-compose.
 - Subir tudo com um único `docker compose up`.
 - Um README que explique a arquitetura e as decisões técnicas.
@@ -33,7 +33,7 @@ Toda a implementação é feita pelo Claude, em lotes pequenos (para não estour
 - .NET 10 (LTS), atendendo ao requisito ".NET 6 ou superior".
 - Vue 3 + PrimeVue (sugestão do avaliador).
 - Ambiente local: Arch Linux, com Node 26 já instalado. **O .NET SDK e o Docker precisam ser instalados** (`sudo pacman -S dotnet-sdk docker docker-compose`).
-- Licenças: o MediatR (≥13) e o AutoMapper (≥15) passaram a exigir chave comercial. Fixar as **últimas versões livres** do MediatR (12.x) e do AutoMapper (14.x). Usar **Shouldly** em vez de FluentAssertions (v8 comercial).
+- Licenças: o MediatR (≥13) e o AutoMapper (≥15) passaram a exigir chave comercial. Fixar a **última versão livre** do MediatR (12.5.0). O AutoMapper 14.0.0 (última livre) tem 3 vulnerabilidades altas (GHSA-rvv3-g6hj-g44x, GHSA-6vhm-j9h7-f9gh, GHSA-gpwp-5797-mjff) corrigidas só nas versões comerciais → **substituído por Mapperly** (Apache 2.0, gerado em compilação). Decisão do usuário em 2026-12-06. Usar **Shouldly** em vez de FluentAssertions (v8 comercial).
 
 ## 4. Abordagens consideradas
 
@@ -105,7 +105,7 @@ Dependências: `Domain ← Application ← Infrastructure ← Api/Worker`. Api e
 - **Queries** (leitura via Dapper): `GetContacts` (paginada/busca/ordenação), `GetContactById`, `GetContactHistory`.
 - **Pipeline behaviors do MediatR:** `ValidationBehavior` (roda os validators do FluentValidation) e `LoggingBehavior`.
 - **Interfaces (ports):** `IContactRepository`, `IUserRepository`, `IUnitOfWork`, `IContactQueries`, `IPasswordHasher`, `ITokenService`, `ICurrentUser`, `IEventPublisher` e `IDateTimeProvider`.
-- **AutoMapper:** entidade → DTO (`ContactDto` com telefone formatado).
+- **Mapperly:** entidade → DTO (`ContactDto` com telefone formatado), via mappers estáticos gerados em compilação (mapeamento incompleto vira erro de build).
 - **Services:** `ContactService` e `AuthService`? **Não.** Os handlers são os casos de uso. Os "services" do enunciado ficam representados pelos serviços de infraestrutura (`TokenService`, `PasswordHasherService` e `RabbitMqEventPublisher`) atrás de interfaces. O README explica essa decisão.
 
 ### 6.4 Infrastructure
@@ -168,7 +168,7 @@ Cada lote termina compilando e com os testes passando.
 - .NET 10, PostgreSQL 17 e RabbitMQ 4.
 - Regras de negócio C1–C10 e U1–U3.
 - Handlers como casos de uso, sem uma camada extra de "Service" para contatos.
-- `RabbitMQ.Client` puro em vez de MassTransit, e versões livres de MediatR/AutoMapper.
+- `RabbitMQ.Client` puro em vez de MassTransit, e MediatR 12.5.0 (livre) e Mapperly no lugar do AutoMapper (vulnerável/comercial).
 - Hard delete, mantendo o histórico.
 - Testes de integração exigem Docker (Testcontainers).
 - Publicação de eventos sem outbox (trade-off documentado).

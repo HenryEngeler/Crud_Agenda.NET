@@ -2,17 +2,18 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** Criar `Agenda.Application` com os casos de uso (commands/queries MediatR), validação (FluentValidation via pipeline), mapeamento (AutoMapper) e as interfaces (ports) que a Infrastructure implementará no lote 3 — tudo testado com dublês.
+**Goal:** Criar `Agenda.Application` com os casos de uso (commands/queries MediatR), validação (FluentValidation via pipeline), mapeamento (Mapperly) e as interfaces (ports) que a Infrastructure implementará no lote 3 — tudo testado com dublês.
 
 **Architecture:** Cada caso de uso é um par `Command/Query + Handler` (CQRS). Commands carregam agregados via `IContactRepository`/`IUserRepository` (EF no lote 3), salvam com `IUnitOfWork` e publicam os eventos de domínio com `IEventPublisher` **depois** do commit. Queries leem via `IContactQueries` (Dapper no lote 3) e já devolvem DTOs. Um `ValidationBehavior` roda os validators antes de qualquer handler. Os validators reaproveitam as fábricas dos value objects (fonte única das regras C2–C4).
 
-**Tech Stack:** .NET 10, MediatR **12.5.0**, AutoMapper **14.0.0**, FluentValidation 12.2.0 (+ `FluentValidation.DependencyInjectionExtensions`), Microsoft.Extensions.Logging.Abstractions; testes com xUnit, Shouldly, NSubstitute.
+**Tech Stack:** .NET 10, MediatR **12.5.0**, Riok.Mapperly 4.3.1, FluentValidation 12.2.0 (+ `FluentValidation.DependencyInjectionExtensions`), Microsoft.Extensions.Logging.Abstractions; testes com xUnit, Shouldly, NSubstitute.
 
 **Spec:** `docs/superpowers/specs/2026-12-06-agenda-design.md` (seções 5 e 6.3)
 
 ## Global Constraints
 
-- MediatR fixado em `12.5.0` e AutoMapper em `14.0.0` (últimas versões livres; ≥13 / ≥15 exigem licença comercial). Nunca atualizar.
+- MediatR fixado em `12.5.0` (última versão livre; ≥13 exige licença comercial). Nunca atualizar.
+- **Sem AutoMapper** (14.0.0 vulnerável, versões corrigidas são comerciais): mapeamento com **Mapperly** (`[Mapper]` estático, extensão `ToDto()`); nenhum handler recebe `IMapper`.
 - `Agenda.Application` referencia apenas `Agenda.Domain` + os pacotes acima.
 - Chaves de erro de validação em camelCase: `name`, `email`, `phone`, `password`, `page`, `pageSize`, `sortBy`.
 - Mensagens em pt-BR.
@@ -49,7 +50,7 @@ backend/src/Agenda.Application/
 │   ├── Models/PagedResult.cs
 │   └── Validation/ValueObjectRules.cs           # MustSatisfy(...)
 ├── Contacts/
-│   ├── ContactDto.cs  ContactHistoryEntryDto.cs  ContactMappingProfile.cs
+│   ├── ContactDto.cs  ContactHistoryEntryDto.cs  ContactMapper.cs
 │   ├── Create/  CreateContactCommand.cs  CreateContactValidator.cs  CreateContactHandler.cs
 │   ├── Update/  UpdateContactCommand.cs  UpdateContactValidator.cs  UpdateContactHandler.cs
 │   ├── ToggleFavorite/  ToggleFavoriteCommand.cs  ToggleFavoriteHandler.cs
@@ -66,7 +67,7 @@ backend/tests/Agenda.Application.Tests/
 ├── Common/ValidationBehaviorTests.cs  ValueObjectRulesTests.cs
 ├── Contacts/ContactHandlerFixture.cs          # dublês compartilhados
 ├── Contacts/CreateContactTests.cs  UpdateContactTests.cs  ToggleFavoriteTests.cs  DeleteContactTests.cs
-├── Contacts/ContactQueriesTests.cs  ContactMappingProfileTests.cs
+├── Contacts/ContactQueriesTests.cs  ContactMapperTests.cs
 ├── Auth/RegisterUserTests.cs  LoginTests.cs
 └── DependencyInjectionTests.cs
 ```
@@ -90,11 +91,11 @@ backend/tests/Agenda.Application.Tests/
   - `interface ICurrentUser { Guid UserId { get; } }` — doc: lança `AuthenticationFailedException` se não houver usuário autenticado.
   - `interface IEventPublisher { Task PublishAsync(IReadOnlyCollection<IDomainEvent> events, CancellationToken ct); }` — doc: implementações **não** lançam (logam a falha).
   - `interface IDateTimeProvider { DateTime UtcNow { get; } }`
-  - `sealed class ValidationException(IReadOnlyDictionary<string, string[]> errors) : Exception("Um ou mais campos são inválidos.")` com `Errors`.
+  - `sealed class RequestValidationException(IReadOnlyDictionary<string, string[]> errors) : Exception("Um ou mais campos são inválidos.")` com `Errors`.
   - `sealed class AuthenticationFailedException(string message = "E-mail ou senha inválidos.") : Exception`
   - `sealed record PagedResult<T>(IReadOnlyList<T> Items, int Page, int PageSize, int TotalCount) { int TotalPages => (int)Math.Ceiling(TotalCount / (double)PageSize); }`
   - `static class ValueObjectRules { IRuleBuilderOptionsConditions<T, string?> MustSatisfy<T>(this IRuleBuilder<T, string?> rule, Action<string?> factory); }` — `Custom`: chama `factory(value)`, captura `DomainValidationException` e adiciona a falha com `ex.Message`.
-  - `sealed class ValidationBehavior<TRequest, TResponse>(IEnumerable<IValidator<TRequest>> validators) : IPipelineBehavior<TRequest, TResponse> where TRequest : notnull` — roda todos os validators; se houver falhas, lança `ValidationException` agrupando por `JsonNamingPolicy.CamelCase.ConvertName(PropertyName)` com mensagens distintas.
+  - `sealed class ValidationBehavior<TRequest, TResponse>(IEnumerable<IValidator<TRequest>> validators) : IPipelineBehavior<TRequest, TResponse> where TRequest : notnull` — roda todos os validators; se houver falhas, lança `RequestValidationException` agrupando por `JsonNamingPolicy.CamelCase.ConvertName(PropertyName)` com mensagens distintas.
 
 - [ ] **Step 1: Scaffold**
 
@@ -105,7 +106,7 @@ dotnet new xunit -n Agenda.Application.Tests -o tests/Agenda.Application.Tests &
 dotnet sln Agenda.slnx add src/Agenda.Application tests/Agenda.Application.Tests
 dotnet add src/Agenda.Application reference src/Agenda.Domain
 dotnet add src/Agenda.Application package MediatR --version 12.5.0
-dotnet add src/Agenda.Application package AutoMapper --version 14.0.0
+dotnet add src/Agenda.Application package Riok.Mapperly
 dotnet add src/Agenda.Application package FluentValidation
 dotnet add src/Agenda.Application package FluentValidation.DependencyInjectionExtensions
 dotnet add src/Agenda.Application package Microsoft.Extensions.Logging.Abstractions
@@ -134,30 +135,30 @@ Limpar `TargetFramework/Nullable/ImplicitUsings` dos csproj gerados (já estão 
 
 ---
 
-### Task 2: `ContactDto`, AutoMapper e `CreateContact`
+### Task 2: `ContactDto`, mapper (Mapperly) e `CreateContact`
 
-**Files:** Create: `Contacts/ContactDto.cs`, `ContactMappingProfile.cs`, `Contacts/Create/*`. Test: `Contacts/ContactHandlerFixture.cs`, `ContactMappingProfileTests.cs`, `CreateContactTests.cs`.
+**Files:** Create: `Contacts/ContactDto.cs`, `Contacts/ContactMapper.cs`, `Contacts/Create/*`. Test: `Contacts/ContactHandlerFixture.cs`, `ContactMapperTests.cs`, `CreateContactTests.cs`.
 
 **Interfaces:**
 - Produces:
   - `sealed record ContactDto(Guid Id, string Name, string Email, string Phone, string PhoneFormatted, bool IsFavorite, DateTime CreatedAt, DateTime? UpdatedAt, uint Version)` — `Phone` = só dígitos; `PhoneFormatted` = `PhoneNumber.Format`.
-  - `ContactMappingProfile : Profile` — `Contact → ContactDto` (`Name/Email/Phone` ← `.Value`; `PhoneFormatted` ← `Phone.Formatted`).
+  - `[Mapper] public static partial class ContactMapper { public static partial ContactDto ToDto(this Contact contact); }` — `Name/Email/Phone` ← `.Value` (métodos privados `string Map(PersonName)` etc.); `PhoneFormatted` ← `Phone.Formatted` via `[MapProperty]`. Propriedades não mapeadas viram warning → erro de build (TreatWarningsAsErrors).
   - `sealed record CreateContactCommand(string? Name, string? Email, string? Phone, bool IsFavorite) : IRequest<ContactDto>`
   - `CreateContactValidator : AbstractValidator<CreateContactCommand>` — `Name/Email/Phone` com `MustSatisfy` das fábricas.
-  - `CreateContactHandler(IContactRepository, IUnitOfWork, IEventPublisher, ICurrentUser, IDateTimeProvider, IMapper)`.
+  - `CreateContactHandler(IContactRepository, IUnitOfWork, IEventPublisher, ICurrentUser, IDateTimeProvider)`.
   - Mensagens de conflito: `"Você já possui um contato com este e-mail."` / `"Você já possui um contato com este telefone."`
-- Fixture de teste `ContactHandlerFixture`: propriedades `Repo`, `Uow`, `Publisher`, `CurrentUser` (UserId fixo), `Clock` (UtcNow = 2026-12-06 12:00 UTC), `Mapper` (config real com o profile); método `Contact SeedContact(Guid? userId = null, string email = "ana@mail.com", string phone = "11912345678")` que cria o contato, limpa os eventos e configura `Repo.GetByIdAsync(id)`.
+- Fixture de teste `ContactHandlerFixture`: propriedades `Repo`, `Uow`, `Publisher`, `CurrentUser` (UserId fixo), `Clock` (UtcNow = 2026-12-06 12:00 UTC); método `Contact SeedContact(Guid? userId = null, string email = "ana@mail.com", string phone = "11912345678")` que cria o contato, limpa os eventos e configura `Repo.GetByIdAsync(id)`.
 
 - [ ] **Step 1: Testes que falham**
-  - `ContactMappingProfileTests.Configuracao_valida` → `AssertConfigurationIsValid()`.
-  - `ContactMappingProfileTests.Mapeia_telefone_formatado` → `Phone == "11912345678"`, `PhoneFormatted == "(11) 91234-5678"`.
+  - `ContactMapperTests.ToDto_mapeia_todos_os_campos` → `Id`, `Name`, `Email`, `IsFavorite`, `CreatedAt`, `Version` iguais aos do contato.
+  - `ContactMapperTests.ToDto_mapeia_telefone_formatado` → `Phone == "11912345678"`, `PhoneFormatted == "(11) 91234-5678"`.
   - `CreateContactTests.Cria_salva_publica_e_retorna_dto` → `Repo.Received().Add(Arg.Is<Contact>(c => c.UserId == fixture.UserId))`; `Uow.Received(1).SaveChangesAsync`; `Publisher.Received(1).PublishAsync(Arg.Is<IReadOnlyCollection<IDomainEvent>>(e => e.Single() is ContactCreated), …)`; DTO com `CreatedAt == clock`.
   - `CreateContactTests.Email_duplicado_normalizado_lanca_Conflict` → `Repo.EmailInUseAsync(userId, EmailAddress.Create("ana@mail.com"), null, …)` retorna `true`; comando com `" ANA@Mail.com "` → `ConflictException`; `Uow.DidNotReceive().SaveChangesAsync`.
   - `CreateContactTests.Telefone_duplicado_lanca_Conflict` → idem com `"(11) 91234-5678"` vs `PhoneNumber.Create("11912345678")`.
   - `CreateContactTests.Falha_ao_salvar_nao_publica` → `Uow.SaveChangesAsync` lança `ConflictException`; `Publisher.DidNotReceiveWithAnyArgs().PublishAsync`.
   - `CreateContactValidatorTests` (no mesmo arquivo) → comando com `Name="Al"`, `Email="x"`, `Phone="1"` produz erros em `Name`, `Email`, `Phone`.
 - [ ] **Step 2: Rodar e ver falhar.**
-- [ ] **Step 3: Implementar.** Ordem no handler: criar VOs → `EmailInUseAsync`/`PhoneInUseAsync` (exceptContactId `null`) → `Contact.Create(currentUser.UserId, …, clock.UtcNow)` → `Add` → `SaveChangesAsync` → `PublishAsync(contact.DomainEvents.ToList())` → `ClearDomainEvents()` → `Map<ContactDto>`.
+- [ ] **Step 3: Implementar.** Ordem no handler: criar VOs → `EmailInUseAsync`/`PhoneInUseAsync` (exceptContactId `null`) → `Contact.Create(currentUser.UserId, …, clock.UtcNow)` → `Add` → `SaveChangesAsync` → `PublishAsync(contact.DomainEvents.ToList())` → `ClearDomainEvents()` → `contact.ToDto()`.
 - [ ] **Step 4: Rodar** → PASS.
 - [ ] **Step 5: Commit** — `feat(application): adiciona CreateContact com validação, mapeamento e publicação de eventos`
 
@@ -223,7 +224,7 @@ Limpar `TargetFramework/Nullable/ImplicitUsings` dos csproj gerados (já estão 
   - `RegisterUserHandler(IUserRepository, IUnitOfWork, IPasswordHasher, ITokenService, IDateTimeProvider)` — e-mail existente → `ConflictException("Já existe uma conta com este e-mail.")`.
   - `sealed record LoginCommand(string? Email, string? Password) : IRequest<AuthResponse>` + `LoginValidator` (ambos obrigatórios; **sem** checar formato do e-mail além de não-vazio).
   - `LoginHandler(IUserRepository, IPasswordHasher, ITokenService)` — e-mail que não passa em `EmailAddress.Create`, usuário inexistente ou `Verify == false` → `AuthenticationFailedException()`.
-  - Mapeamento `User → UserDto` adicionado a um `AuthMappingProfile`.
+  - Mapeamento `User → UserDto` em `[Mapper] static partial class UserMapper { static partial UserDto ToDto(this User user); }` (`Auth/UserMapper.cs`).
 
 - [ ] **Step 1: Testes que falham**
   - Register: `Cria_usuario_com_hash_e_retorna_token` (`Hasher.Hash("Senha123")` → `"HASH"`; `Users.Received().Add(Arg.Is<User>(u => u.PasswordHash == "HASH"))`; `AuthResponse.AccessToken == "jwt"`); `Email_existente_lanca_Conflict_e_nao_salva`; validator theory: `"curta1A"`, `"semmaiuscula1"`, `"SEMMINUSCULA1"`, `"SemDigitos"` → erro em `Password`; `"Senha123"` válido.
@@ -241,14 +242,13 @@ Limpar `TargetFramework/Nullable/ImplicitUsings` dos csproj gerados (já estão 
 
 **Interfaces:**
 - Produces:
-  - `static IServiceCollection AddApplication(this IServiceCollection services)` — registra MediatR (handlers do assembly), behaviors na ordem `LoggingBehavior` → `ValidationBehavior`, validators do assembly e AutoMapper (profiles do assembly).
+  - `static IServiceCollection AddApplication(this IServiceCollection services)` — registra MediatR (handlers do assembly), behaviors na ordem `LoggingBehavior` → `ValidationBehavior` e validators do assembly.
   - `sealed class LoggingBehavior<TRequest, TResponse>(ILogger<LoggingBehavior<TRequest, TResponse>> logger) : IPipelineBehavior<…>` — loga nome do request e duração (ms) em `Information`; em exceção loga `Warning` e relança. **Não** loga o conteúdo do request (contém senha).
 
 - [ ] **Step 1: Testes que falham** (`ServiceCollection` + `AddLogging()` + `AddApplication()` + substitutos NSubstitute para todos os ports)
   - `Resolve_IMediator_e_todos_os_handlers` → `Send(new GetContactByIdQuery(id))` com `IContactQueries` substituto retornando DTO → recebe o DTO.
-  - `Pipeline_valida_antes_do_handler` → `Send(new CreateContactCommand("Al", "x", "1", false))` → `ValidationException` com chaves `name`, `email`, `phone`; `IContactRepository` sem chamadas.
-  - `Mapper_registrado_com_configuracao_valida` → `IMapper.ConfigurationProvider.AssertConfigurationIsValid()`.
+  - `Pipeline_valida_antes_do_handler` → `Send(new CreateContactCommand("Al", "x", "1", false))` → `RequestValidationException` com chaves `name`, `email`, `phone`; `IContactRepository` sem chamadas.
 - [ ] **Step 2: Rodar e ver falhar.**
 - [ ] **Step 3: Implementar.**
 - [ ] **Step 4: Rodar a suíte inteira** — `dotnet test backend/Agenda.slnx` → todos PASS, 0 warnings.
-- [ ] **Step 5: Commit** — `feat(application): registra MediatR, validators, AutoMapper e behaviors via AddApplication`
+- [ ] **Step 5: Commit** — `feat(application): registra MediatR, validators e behaviors via AddApplication`
