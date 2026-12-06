@@ -1,10 +1,12 @@
 <Solution>
   <Folder Name="/src/">
+    <Project Path="src/Agenda.Api/Agenda.Api.csproj" />
     <Project Path="src/Agenda.Application/Agenda.Application.csproj" />
     <Project Path="src/Agenda.Domain/Agenda.Domain.csproj" />
     <Project Path="src/Agenda.Infrastructure/Agenda.Infrastructure.csproj" />
   </Folder>
   <Folder Name="/tests/">
+    <Project Path="tests/Agenda.Api.IntegrationTests/Agenda.Api.IntegrationTests.csproj" />
     <Project Path="tests/Agenda.Application.Tests/Agenda.Application.Tests.csproj" />
     <Project Path="tests/Agenda.Domain.Tests/Agenda.Domain.Tests.csproj" />
     <Project Path="tests/Agenda.Infrastructure.Tests/Agenda.Infrastructure.Tests.csproj" />
