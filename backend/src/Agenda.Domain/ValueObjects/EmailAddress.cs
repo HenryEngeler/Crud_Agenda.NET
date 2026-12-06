@@ -31,6 +31,8 @@ public sealed partial record EmailAddress
 
     public override string ToString() => Value;
 
-    [GeneratedRegex(@"^[^@\s]+@[^@\s]+\.[^@\s]+$")]
+    // Parte local: blocos alfanuméricos separados por ponto (sem ponto inicial/final/duplo).
+    // Domínio: rótulos que não começam nem terminam com hífen, TLD só com letras (≥ 2).
+    [GeneratedRegex(@"^[a-z0-9_%+\-]+(\.[a-z0-9_%+\-]+)*@([a-z0-9]([a-z0-9\-]*[a-z0-9])?\.)+[a-z]{2,}$")]
     private static partial Regex Format();
 }

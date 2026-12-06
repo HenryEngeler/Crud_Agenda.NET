@@ -33,6 +33,13 @@ public class PersonNameTests
     public void Create_aceita_exatamente_100_caracteres()
         => PersonName.Create(new string('a', 100)).Value.Length.ShouldBe(100);
 
+    [Theory]
+    [InlineData("José D\u2019Ávila", "José D'Ávila")]   // apóstrofo tipográfico (iOS/macOS)
+    [InlineData("José D\u02BCÁvila", "José D'Ávila")]   // modifier letter apostrophe
+    [InlineData("Jose\u0301", "José")]                   // é decomposto (NFD, comum ao colar)
+    public void Create_normaliza_variantes_unicode(string raw, string expected)
+        => PersonName.Create(raw).Value.ShouldBe(expected);
+
     [Fact]
     public void Igualdade_por_valor()
         => PersonName.Create("Ana Maria").ShouldBe(PersonName.Create(" Ana  Maria "));

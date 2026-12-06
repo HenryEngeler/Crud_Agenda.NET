@@ -1,3 +1,4 @@
+using System.Text;
 using System.Text.RegularExpressions;
 using Agenda.Domain.Exceptions;
 
@@ -19,7 +20,10 @@ public sealed partial record PersonName
         if (string.IsNullOrWhiteSpace(raw))
             throw new DomainValidationException(Field, "O nome é obrigatório.");
 
-        var normalized = Whitespace().Replace(raw.Trim(), " ");
+        // NFC junta acentos decompostos (e + ◌́ → é); apóstrofos tipográficos viram '.
+        var normalized = Whitespace().Replace(raw.Normalize(NormalizationForm.FormC).Trim(), " ")
+            .Replace('\u2019', '\'')
+            .Replace('\u02BC', '\'');
 
         if (normalized.Length is < MinLength or > MaxLength)
             throw new DomainValidationException(Field, $"O nome deve ter entre {MinLength} e {MaxLength} caracteres.");

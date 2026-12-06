@@ -21,6 +21,14 @@ public class EmailAddressTests
     [InlineData("ana@mail")]
     [InlineData("ana @mail.com")]
     [InlineData("a@b@c.com")]
+    [InlineData("<ana@mail.com>")]
+    [InlineData("mailto:ana@mail.com")]
+    [InlineData("ana@mail.com;")]
+    [InlineData("ana@mail.com.")]
+    [InlineData("a@b..c")]
+    [InlineData(".ana@mail.com")]
+    [InlineData("ana..silva@mail.com")]
+    [InlineData("\u200Bana@mail.com")]
     public void Create_rejeita_invalidos(string? raw)
         => Should.Throw<DomainValidationException>(() => EmailAddress.Create(raw))
                  .Field.ShouldBe("email");
