@@ -1,4 +1,5 @@
 using Agenda.Application.Abstractions;
+using Agenda.Infrastructure.Messaging;
 using Agenda.Infrastructure.Security;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -61,5 +62,18 @@ public class DependencyInjectionTests(PostgresFixture fx)
 
         Should.Throw<InvalidOperationException>(() => Build(settings))
             .Message.ShouldContain("ConnectionStrings:Postgres");
+    }
+
+    [Fact]
+    public void Sem_RabbitMq_usa_LoggingEventPublisher()
+        => Build(ValidSettings()).GetRequiredService<IEventPublisher>().ShouldBeOfType<LoggingEventPublisher>();
+
+    [Fact]
+    public void Com_RabbitMq_usa_RabbitMqEventPublisher()
+    {
+        var settings = ValidSettings();
+        settings["RabbitMq:HostName"] = "host-que-nao-existe";
+
+        Build(settings).GetRequiredService<IEventPublisher>().ShouldBeOfType<RabbitMqEventPublisher>();
     }
 }
