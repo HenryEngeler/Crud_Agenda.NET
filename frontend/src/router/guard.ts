@@ -8,8 +8,16 @@ declare module 'vue-router' {
 }
 
 /** Regras de acesso (puras, para testar sem montar o roteador). */
-export function authGuard(to: RouteLocationNormalized, isAuthenticated: boolean): true | RouteLocationRaw {
-  if (to.meta.requiresAuth && !isAuthenticated) return { name: 'login', query: { redirect: to.fullPath } }
+export function authGuard(
+  to: RouteLocationNormalized,
+  isAuthenticated: boolean,
+  sessionExpired = false,
+): true | RouteLocationRaw {
+  if (to.meta.requiresAuth && !isAuthenticated) {
+    const query: Record<string, string> = { redirect: to.fullPath }
+    if (sessionExpired) query.expired = '1'
+    return { name: 'login', query }
+  }
   if (to.meta.guestOnly && isAuthenticated) return { name: 'contacts' }
   return true
 }

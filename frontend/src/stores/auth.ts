@@ -2,6 +2,7 @@ import { computed, ref } from 'vue'
 import { defineStore } from 'pinia'
 import { authApi, type AuthResponse } from '@/api/auth'
 import type { LoginInput, RegisterInput } from '@/validation/auth'
+import { safeStorage } from '@/lib/storage'
 
 export const AUTH_STORAGE_KEY = 'agenda.auth'
 
@@ -23,21 +24,28 @@ function isExpired(session: AuthResponse): boolean {
 }
 
 /** Lê a sessão salva; qualquer coisa inválida ou vencida é descartada. */
-function loadSession(): AuthResponse | null {
+function loadSession(): { session: AuthResponse | null; expired: boolean } {
+  const raw = safeStorage.get(AUTH_STORAGE_KEY)
+  if (!raw) return { session: null, expired: false }
   try {
-    const raw = localStorage.getItem(AUTH_STORAGE_KEY)
-    if (!raw) return null
     const parsed: unknown = JSON.parse(raw)
-    if (isValidSession(parsed) && !isExpired(parsed)) return parsed
+    if (isValidSession(parsed)) {
+      if (!isExpired(parsed)) return { session: parsed, expired: false }
+      safeStorage.remove(AUTH_STORAGE_KEY)
+      return { session: null, expired: true }
+    }
   } catch {
     // JSON corrompido: trata como deslogado.
   }
-  localStorage.removeItem(AUTH_STORAGE_KEY)
-  return null
+  safeStorage.remove(AUTH_STORAGE_KEY)
+  return { session: null, expired: false }
 }
 
 export const useAuthStore = defineStore('auth', () => {
-  const session = ref<AuthResponse | null>(loadSession())
+  const initial = loadSession()
+  const session = ref<AuthResponse | null>(initial.session)
+  /** Sessão venceu (ao abrir o app ou com a aba aberta) e o aviso ainda não foi mostrado. */
+  let expiredPending = initial.expired
 
   const user = computed(() => session.value?.user ?? null)
   const token = computed(() => session.value?.accessToken ?? null)
@@ -45,7 +53,8 @@ export const useAuthStore = defineStore('auth', () => {
 
   function save(value: AuthResponse) {
     session.value = value
-    localStorage.setItem(AUTH_STORAGE_KEY, JSON.stringify(value))
+    expiredPending = false
+    safeStorage.set(AUTH_STORAGE_KEY, JSON.stringify(value))
   }
 
   async function login(input: LoginInput) {
@@ -58,17 +67,26 @@ export const useAuthStore = defineStore('auth', () => {
 
   function logout() {
     session.value = null
-    localStorage.removeItem(AUTH_STORAGE_KEY)
+    safeStorage.remove(AUTH_STORAGE_KEY)
   }
 
   /** Desloga se o token venceu com a aba aberta; retorna true se deslogou. */
   function dropIfExpired(): boolean {
     if (session.value && isExpired(session.value)) {
       logout()
+      expiredPending = true
       return true
     }
     return false
   }
 
-  return { user, token, isAuthenticated, login, register, logout, dropIfExpired }
+  /** Verifica a validade e informa, uma única vez, se a sessão venceu (para a tela de login explicar). */
+  function takeExpiredNotice(): boolean {
+    dropIfExpired()
+    const notice = expiredPending
+    expiredPending = false
+    return notice
+  }
+
+  return { user, token, isAuthenticated, login, register, logout, dropIfExpired, takeExpiredNotice }
 })

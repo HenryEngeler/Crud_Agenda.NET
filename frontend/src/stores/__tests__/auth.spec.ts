@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createPinia, setActivePinia } from 'pinia'
 import { AUTH_STORAGE_KEY, useAuthStore } from '../auth'
 import { authApi, type AuthResponse } from '@/api/auth'
@@ -97,5 +97,64 @@ describe('useAuthStore', () => {
     } finally {
       vi.useRealTimers()
     }
+  })
+
+  it('takeExpiredNotice avisa uma vez quando a sessão salva já tinha vencido', () => {
+    localStorage.setItem(AUTH_STORAGE_KEY, JSON.stringify(session(-1)))
+    const auth = useAuthStore()
+
+    expect(auth.takeExpiredNotice()).toBe(true)
+    expect(auth.takeExpiredNotice()).toBe(false)
+  })
+
+  it('takeExpiredNotice avisa quando o token vence com a aba aberta', () => {
+    vi.useFakeTimers()
+    try {
+      localStorage.setItem(AUTH_STORAGE_KEY, JSON.stringify(session(1)))
+      const auth = useAuthStore()
+      expect(auth.takeExpiredNotice()).toBe(false)
+
+      vi.advanceTimersByTime(2 * 60_000)
+
+      expect(auth.takeExpiredNotice()).toBe(true)
+      expect(auth.isAuthenticated).toBe(false)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('takeExpiredNotice não avisa sem sessão nem após logout manual', () => {
+    localStorage.setItem(AUTH_STORAGE_KEY, JSON.stringify(session()))
+    const auth = useAuthStore()
+
+    auth.logout()
+
+    expect(auth.takeExpiredNotice()).toBe(false)
+  })
+})
+
+describe('useAuthStore com armazenamento bloqueado', () => {
+  beforeEach(() => {
+    setActivePinia(createPinia())
+    const denied = () => {
+      throw new DOMException('Acesso negado', 'SecurityError')
+    }
+    vi.spyOn(Storage.prototype, 'getItem').mockImplementation(denied)
+    vi.spyOn(Storage.prototype, 'setItem').mockImplementation(denied)
+    vi.spyOn(Storage.prototype, 'removeItem').mockImplementation(denied)
+  })
+
+  afterEach(() => vi.restoreAllMocks())
+
+  it('abre deslogado sem quebrar e mantém a sessão em memória', async () => {
+    vi.mocked(authApi.login).mockResolvedValue(session())
+    const auth = useAuthStore()
+    expect(auth.isAuthenticated).toBe(false)
+
+    await auth.login({ email: 'ana@mail.com', password: 'Senha123' })
+    expect(auth.isAuthenticated).toBe(true)
+
+    expect(() => auth.logout()).not.toThrow()
+    expect(auth.isAuthenticated).toBe(false)
   })
 })

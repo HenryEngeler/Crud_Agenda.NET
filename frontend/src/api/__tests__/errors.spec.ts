@@ -45,10 +45,17 @@ describe('toApiError', () => {
   })
 
   it('resposta que não é ProblemDetails vira mensagem genérica com o status', () => {
-    const error = toApiError(httpError(502, '<html>Bad Gateway</html>'))
+    const error = toApiError(httpError(500, '<html>Internal Server Error</html>'))
 
-    expect(error.status).toBe(502)
-    expect(error.message).toBe('Erro inesperado (HTTP 502).')
+    expect(error.status).toBe(500)
+    expect(error.message).toBe('Erro inesperado (HTTP 500).')
+  })
+
+  it.each([502, 503, 504])('%i do proxy (API fora do ar) vira mensagem de conexão', (status) => {
+    const error = toApiError(httpError(status, status === 502 ? '' : '<html>Bad Gateway</html>'))
+
+    expect(error.status).toBe(status)
+    expect(error.message).toBe('Não foi possível conectar ao servidor.')
   })
 
   it('erro comum preserva a mensagem', () => {

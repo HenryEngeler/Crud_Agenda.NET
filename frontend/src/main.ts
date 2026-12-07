@@ -14,6 +14,7 @@ import router from './router'
 import { ptBR } from './locale/pt-BR'
 import { configureHttp } from './api/http'
 import { useAuthStore } from './stores/auth'
+import { handleUnauthorized } from './router/unauthorized'
 
 const app = createApp(App)
 
@@ -24,15 +25,9 @@ app.use(router)
 const auth = useAuthStore()
 configureHttp({
   getToken: () => auth.token,
-  onUnauthorized: () => {
-    const wasAuthenticated = auth.isAuthenticated
-    auth.logout()
-    const current = router.currentRoute.value
-    if (current.name !== 'login') {
-      void router.push({ name: 'login', query: { redirect: current.fullPath, expired: wasAuthenticated ? '1' : undefined } })
-    }
-  },
+  onUnauthorized: () => handleUnauthorized(auth, router),
 })
+
 app.use(PrimeVue, {
   theme: { preset: Aura, options: { darkModeSelector: '.app-dark', cssLayer: false } },
   locale: ptBR,

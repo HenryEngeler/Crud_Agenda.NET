@@ -29,8 +29,8 @@ const router = createRouter({
 
 router.beforeEach((to) => {
   const auth = useAuthStore()
-  auth.dropIfExpired()
-  return authGuard(to, auth.isAuthenticated)
+  const expired = auth.takeExpiredNotice()
+  return authGuard(to, auth.isAuthenticated, expired)
 })
 
 export default router

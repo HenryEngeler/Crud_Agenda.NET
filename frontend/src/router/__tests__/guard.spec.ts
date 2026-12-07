@@ -14,6 +14,13 @@ describe('authGuard', () => {
     })
   })
 
+  it('sessão vencida inclui expired=1 para a tela de login explicar', () => {
+    expect(authGuard(route('/', { requiresAuth: true }), false, true)).toEqual({
+      name: 'login',
+      query: { redirect: '/', expired: '1' },
+    })
+  })
+
   it('rota de visitante com sessão vai para os contatos', () => {
     expect(authGuard(route('/login', { guestOnly: true }), true)).toEqual({ name: 'contacts' })
   })

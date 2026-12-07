@@ -15,6 +15,8 @@ export class ApiError extends Error {
 
 export const NETWORK_ERROR_MESSAGE = 'Não foi possível conectar ao servidor.'
 
+const GATEWAY_ERRORS = new Set([502, 503, 504])
+
 interface ProblemDetails {
   title?: string
   detail?: string
@@ -46,6 +48,10 @@ export function toApiError(error: unknown): ApiError {
       const title = problem.title ?? 'Erro'
       return new ApiError(response.status, title, problem.detail ?? title, firstMessages(problem.errors))
     }
+
+    // 502/503/504 sem ProblemDetails vêm do proxy (Vite/nginx): a API está fora do ar.
+    if (GATEWAY_ERRORS.has(response.status))
+      return new ApiError(response.status, 'Falha de conexão', NETWORK_ERROR_MESSAGE)
 
     const message = `Erro inesperado (HTTP ${response.status}).`
     return new ApiError(response.status, 'Erro', message)
