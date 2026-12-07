@@ -12,7 +12,11 @@ COPY src/Agenda.Infrastructure/Agenda.Infrastructure.csproj src/Agenda.Infrastru
 COPY src/Agenda.Api/Agenda.Api.csproj src/Agenda.Api/
 RUN dotnet restore src/Agenda.Api/Agenda.Api.csproj
 
-COPY src/ src/
+# Só o código dos projetos desta imagem: mudar o outro executável não invalida o cache.
+COPY src/Agenda.Domain/ src/Agenda.Domain/
+COPY src/Agenda.Application/ src/Agenda.Application/
+COPY src/Agenda.Infrastructure/ src/Agenda.Infrastructure/
+COPY src/Agenda.Api/ src/Agenda.Api/
 RUN dotnet publish src/Agenda.Api/Agenda.Api.csproj -c Release -o /app --no-restore
 
 FROM mcr.microsoft.com/dotnet/aspnet:10.0-alpine AS final

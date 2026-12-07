@@ -160,7 +160,8 @@ API ──publica──▶ exchange agenda.contacts (topic)
 
 - **Publisher:** publisher confirms, timeout de 3 s e circuit breaker de 5 s quando o broker cai.
   Falha de publicação é logada e **não** derruba a requisição.
-- **Worker:** prefetch 10 e ack manual. O `MessageId` (Guid v7) é a chave primária do log
+- **Worker:** prefetch 10 e ack manual; se o broker cancelar o consumidor (ex.: fila removida) ou
+  fechar o canal, ele se inscreve de novo. O `MessageId` (Guid v7) é a chave primária do log
   (`ON CONFLICT DO NOTHING`), então mensagens reentregues não duplicam o histórico. Mensagem
   inválida (ou dado rejeitado pelo banco) vai para a DLQ; erro transitório (banco fora) volta para a
   fila após 2 s; queda do RabbitMQ reconecta a cada 5 s.
@@ -276,7 +277,11 @@ Erros seguem o ProblemDetails (RFC 9457, sucessora da 7807), com chaves em camel
 - Senhas com `PasswordHasher<T>` (PBKDF2); login com mensagem genérica.
 - Isolamento por usuário em todas as consultas e comandos (404 para recursos de outros usuários).
 - SQL sempre parametrizado; ordenação por lista permitida.
-- Containers .NET sem root; segredos por variável de ambiente; `.env` fora do git.
+- Containers .NET sem root; segredos por variável de ambiente; `.env` fora do git; o
+  `appsettings.Development.json` não entra nas imagens.
+- nginx sem versão no cabeçalho `Server` e com Content-Security-Policy (só recursos da própria origem;
+  estilos inline liberados porque o PrimeVue injeta o tema em tempo de execução), `X-Frame-Options`,
+  `X-Content-Type-Options` e `Referrer-Policy`.
 - O segredo de `appsettings.Development.json` e os padrões do `docker-compose.yml` são **apenas para
   uso local** — em qualquer outro ambiente, defina `JWT_SECRET` (ex.: `openssl rand -base64 48`).
 
@@ -287,5 +292,3 @@ Erros seguem o ProblemDetails (RFC 9457, sucessora da 7807), com chaves em camel
 - Testes end-to-end (Playwright) no CI — o fluxo completo foi verificado com um roteiro Playwright
   contra a stack do Docker, mas ele não está versionado.
 - Código de erro no ProblemDetails para os conflitos de duplicidade.
-- Pendências menores conhecidas: o publisher abre um canal por publicação; o consumer não se recria
-  após o fechamento só do canal (a conexão sim).
