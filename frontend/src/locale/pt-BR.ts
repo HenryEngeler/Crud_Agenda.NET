@@ -1,0 +1,26 @@
+/** Textos dos componentes PrimeVue em português (apenas as chaves usadas no app). */
+export const ptBR = {
+  accept: 'Sim',
+  reject: 'Não',
+  choose: 'Escolher',
+  cancel: 'Cancelar',
+  clear: 'Limpar',
+  emptyMessage: 'Nenhum resultado encontrado',
+  emptySearchMessage: 'Nenhum resultado encontrado',
+  emptyFilterMessage: 'Nenhum resultado encontrado',
+  weak: 'Fraca',
+  medium: 'Média',
+  strong: 'Forte',
+  passwordPrompt: 'Digite uma senha',
+  aria: {
+    close: 'Fechar',
+    previousPageLabel: 'Página anterior',
+    nextPageLabel: 'Próxima página',
+    firstPageLabel: 'Primeira página',
+    lastPageLabel: 'Última página',
+    pageLabel: 'Página {page}',
+    rowsPerPageLabel: 'Linhas por página',
+    showPassword: 'Mostrar senha',
+    hidePassword: 'Ocultar senha',
+  },
+}
