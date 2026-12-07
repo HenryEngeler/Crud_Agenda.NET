@@ -26,11 +26,15 @@ public sealed class UnitOfWork(AgendaDbContext db) : IUnitOfWork
     };
 
     /// <summary>Id do contato em conflito que já não existe no banco (excluído por outra operação), se houver.</summary>
-    private static async Task<Guid?> DeletedContactAsync(DbUpdateConcurrencyException ex, CancellationToken ct)
+    /// <remarks>
+    /// Não usa o token da requisição: o conflito já aconteceu, e cancelar esta consulta curta
+    /// transformaria um 404/409 em erro inesperado.
+    /// </remarks>
+    private static async Task<Guid?> DeletedContactAsync(DbUpdateConcurrencyException ex)
     {
         foreach (var entry in ex.Entries)
         {
-            if (entry.Entity is Contact contact && await entry.GetDatabaseValuesAsync(ct) is null)
+            if (entry.Entity is Contact contact && await entry.GetDatabaseValuesAsync(CancellationToken.None) is null)
                 return contact.Id;
         }
 
@@ -45,7 +49,7 @@ public sealed class UnitOfWork(AgendaDbContext db) : IUnitOfWork
         }
         catch (DbUpdateConcurrencyException ex)
         {
-            if (await DeletedContactAsync(ex, ct) is { } deletedId)
+            if (await DeletedContactAsync(ex) is { } deletedId)
                 throw new NotFoundException("Contato", deletedId);
 
             throw new ConflictException("O contato foi alterado por outra operação. Recarregue e tente novamente.");

@@ -8,4 +8,9 @@
     <ProjectReference Include="..\Agenda.Infrastructure\Agenda.Infrastructure.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <!-- Configuração só de desenvolvimento (segredo local): fica fora do publish e da imagem Docker. -->
+    <Content Update="appsettings.Development.json" CopyToPublishDirectory="Never" />
+  </ItemGroup>
+
 </Project>

@@ -51,6 +51,25 @@ public class RabbitMqEventPublisherTests(MessagingFixture fx) : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Exchange_removido_e_redeclarado_nas_publicacoes_seguintes()
+    {
+        var publisher = Publisher(fx.Options);
+        await publisher.PublishAsync([new ContactDeleted(Guid.NewGuid(), Guid.NewGuid(), Now)], CancellationToken.None);
+        await using (var admin = await fx.OpenChannelAsync())
+        {
+            await admin.ExchangeDeleteAsync(RabbitMqTopology.Exchange);
+            await admin.QueuePurgeAsync(RabbitMqTopology.AuditQueue);
+        }
+
+        var contactId = Guid.NewGuid();
+        await publisher.PublishAsync([new ContactDeleted(contactId, Guid.NewGuid(), Now)], CancellationToken.None);
+        await publisher.PublishAsync([new ContactDeleted(contactId, Guid.NewGuid(), Now)], CancellationToken.None);
+
+        await using var channel = await fx.OpenChannelAsync();
+        (await channel.MessageCountAsync(RabbitMqTopology.AuditQueue)).ShouldBeGreaterThanOrEqualTo(1u);
+    }
+
+    [Fact]
     public async Task Publica_os_quatro_tipos_com_as_rotas_certas()
     {
         var id = Guid.NewGuid();

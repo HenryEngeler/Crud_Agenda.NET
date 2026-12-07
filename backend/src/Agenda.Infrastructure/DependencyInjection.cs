@@ -44,9 +44,11 @@ public static class DependencyInjection
         if (string.IsNullOrWhiteSpace(connectionString))
             throw new InvalidOperationException($"Configuração 'ConnectionStrings:{ConnectionStringName}' não encontrada.");
 
-        services.AddSingleton(NpgsqlDataSource.Create(connectionString));
-        services.AddDbContext<AgendaDbContext>(options => options
-            .UseNpgsql(connectionString)
+        // Um pool de conexões só, compartilhado por EF Core e Dapper; registrado por fábrica para o
+        // container descartá-lo ao encerrar.
+        services.AddSingleton(_ => NpgsqlDataSource.Create(connectionString));
+        services.AddDbContext<AgendaDbContext>((sp, options) => options
+            .UseNpgsql(sp.GetRequiredService<NpgsqlDataSource>())
             .UseSnakeCaseNamingConvention());
 
         services.AddScoped<IContactRepository, ContactRepository>();

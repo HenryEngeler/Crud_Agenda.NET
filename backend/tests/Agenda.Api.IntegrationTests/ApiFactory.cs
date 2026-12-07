@@ -34,8 +34,8 @@ public sealed class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
     {
         builder.UseEnvironment("Testing");
         builder.UseSetting("ConnectionStrings:Postgres", _postgres.GetConnectionString());
-        builder.UseSetting("Jwt:Issuer", "agenda-api");
-        builder.UseSetting("Jwt:Audience", "agenda-web");
+        builder.UseSetting("Jwt:Issuer", TestJwt.Issuer);
+        builder.UseSetting("Jwt:Audience", TestJwt.Audience);
         builder.UseSetting("Jwt:Secret", JwtSecret);
 
         builder.ConfigureServices(services =>

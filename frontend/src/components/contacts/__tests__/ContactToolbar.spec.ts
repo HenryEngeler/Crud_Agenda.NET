@@ -31,6 +31,17 @@ describe('ContactToolbar', () => {
     expect(wrapper.emitted('update:search')).toBeUndefined()
   })
 
+  it('limpar a busca emite termo vazio', async () => {
+    const { wrapper } = await mountWithPlugins(ContactToolbar, { props: { search: 'ana' } })
+    vi.useFakeTimers()
+
+    await wrapper.get('input').setValue('')
+    vi.advanceTimersByTime(300)
+    await wrapper.vm.$nextTick()
+
+    expect(wrapper.emitted('update:search')).toEqual([['']])
+  })
+
   it('"Novo contato" emite create', async () => {
     const { wrapper } = await mountWithPlugins(ContactToolbar, { props: { search: '' } })
 

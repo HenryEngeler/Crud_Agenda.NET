@@ -13,7 +13,7 @@ CRUD de contatos (nome, e-mail e telefone) com autenticação, feito como desafi
 | Entity Framework | EF Core 10 + Npgsql (escrita, migrations, concorrência otimista) |
 | Bibliotecas acessórias | Dapper (leitura), Mapperly (mapeamento), FluentValidation, MediatR |
 | Swagger | Swashbuckle com esquema Bearer e comentários XML |
-| Clean code e cobertura de testes | 222 testes no backend (97% de linhas), 180 no front (91% de linhas) |
+| Clean code e cobertura de testes | 224 testes no backend (97% de linhas), 181 no front (91% de linhas) |
 | Diferencial: CQRS | Commands (EF) e queries (Dapper) separados via MediatR |
 | Diferencial: autenticação/segurança | JWT, hash de senha, isolamento por usuário |
 | Diferencial: RabbitMQ | Eventos de contato → Worker grava o histórico (com DLQ) |
@@ -63,7 +63,7 @@ Crie uma conta na tela de cadastro e comece a usar. As migrations são aplicadas
 Pré-requisitos: .NET 10 SDK, Node 24.12+ (ou 22.18+) e Docker (para Postgres e RabbitMQ).
 
 ```bash
-# 1. Postgres e RabbitMQ (mesmas credenciais do appsettings.json)
+# 1. Postgres e RabbitMQ (mesmas credenciais do appsettings.json e appsettings.Development.json)
 docker run -d --rm --name agenda-pg -p 5432:5432 \
   -e POSTGRES_USER=agenda -e POSTGRES_PASSWORD=agenda -e POSTGRES_DB=agenda postgres:17-alpine
 docker run -d --rm --name agenda-mq -p 5672:5672 -p 15672:15672 \
@@ -88,7 +88,7 @@ Sem `RabbitMq:HostName`, a API funciona normalmente e apenas loga os eventos; o 
 testes de integração sobem PostgreSQL e RabbitMQ reais em containers:
 
 ```bash
-dotnet test backend/Agenda.slnx      # 222 testes
+dotnet test backend/Agenda.slnx      # 224 testes
 backend/scripts/coverage.sh          # testes + relatório em backend/coverage/report/index.html
 ```
 
@@ -106,7 +106,7 @@ Hoje: Domain 96,9%, Application 99,6%, Api 98,9%, Infrastructure 95,3% (total 97
 
 ```bash
 cd frontend
-npm run test:unit -- --run           # 180 testes
+npm run test:unit -- --run           # 181 testes
 npm run test:coverage                # meta: 80% de linhas e funções (hoje 91% / 83%)
 npm run type-check && npm run lint
 ```
@@ -160,7 +160,8 @@ API ──publica──▶ exchange agenda.contacts (topic)
 
 - **Publisher:** publisher confirms, timeout de 3 s e circuit breaker de 5 s quando o broker cai.
   Falha de publicação é logada e **não** derruba a requisição.
-- **Worker:** prefetch 10 e ack manual. O `MessageId` (Guid v7) é a chave primária do log
+- **Worker:** prefetch 10 e ack manual; se o broker cancelar o consumidor (ex.: fila removida) ou
+  fechar o canal, ele se inscreve de novo. O `MessageId` (Guid v7) é a chave primária do log
   (`ON CONFLICT DO NOTHING`), então mensagens reentregues não duplicam o histórico. Mensagem
   inválida (ou dado rejeitado pelo banco) vai para a DLQ; erro transitório (banco fora) volta para a
   fila após 2 s; queda do RabbitMQ reconecta a cada 5 s.
@@ -276,7 +277,11 @@ Erros seguem o ProblemDetails (RFC 9457, sucessora da 7807), com chaves em camel
 - Senhas com `PasswordHasher<T>` (PBKDF2); login com mensagem genérica.
 - Isolamento por usuário em todas as consultas e comandos (404 para recursos de outros usuários).
 - SQL sempre parametrizado; ordenação por lista permitida.
-- Containers .NET sem root; segredos por variável de ambiente; `.env` fora do git.
+- Containers .NET sem root; segredos por variável de ambiente; `.env` fora do git; o
+  `appsettings.Development.json` não entra nas imagens.
+- nginx sem versão no cabeçalho `Server` e com Content-Security-Policy (só recursos da própria origem;
+  estilos inline liberados porque o PrimeVue injeta o tema em tempo de execução), `X-Frame-Options`,
+  `X-Content-Type-Options` e `Referrer-Policy`.
 - O segredo de `appsettings.Development.json` e os padrões do `docker-compose.yml` são **apenas para
   uso local** — em qualquer outro ambiente, defina `JWT_SECRET` (ex.: `openssl rand -base64 48`).
 
@@ -287,5 +292,3 @@ Erros seguem o ProblemDetails (RFC 9457, sucessora da 7807), com chaves em camel
 - Testes end-to-end (Playwright) no CI — o fluxo completo foi verificado com um roteiro Playwright
   contra a stack do Docker, mas ele não está versionado.
 - Código de erro no ProblemDetails para os conflitos de duplicidade.
-- Pendências menores conhecidas: o publisher abre um canal por publicação; o consumer não se recria
-  após o fechamento só do canal (a conexão sim).

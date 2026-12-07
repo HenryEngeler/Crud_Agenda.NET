@@ -39,8 +39,8 @@ public sealed class PipelineFactory : WebApplicationFactory<Program>, IAsyncLife
     {
         builder.UseEnvironment("Testing");
         builder.UseSetting("ConnectionStrings:Postgres", _postgres.GetConnectionString());
-        builder.UseSetting("Jwt:Issuer", "agenda-api");
-        builder.UseSetting("Jwt:Audience", "agenda-web");
+        builder.UseSetting("Jwt:Issuer", TestJwt.Issuer);
+        builder.UseSetting("Jwt:Audience", TestJwt.Audience);
         builder.UseSetting("Jwt:Secret", ApiFactory.JwtSecret);
         builder.UseSetting("RabbitMq:HostName", _rabbit.Hostname);
         builder.UseSetting("RabbitMq:Port", _rabbit.GetMappedPublicPort(5672).ToString());
