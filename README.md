@@ -54,13 +54,13 @@ Crie uma conta na tela de cadastro e comece a usar. As migrations são aplicadas
 
 - **Não precisa de `.env`:** o compose tem padrões para uso local. Para trocar senhas, o segredo JWT ou
   as portas: `cp .env.example .env` e edite (o arquivo explica cada variável).
-- Postgres e a porta AMQP do RabbitMQ **não** são publicados no host, para não conflitar com serviços
-  que você já tenha rodando. Para abrir o banco: `docker compose exec postgres psql -U agenda agenda`.
+- As portas são publicadas só em `127.0.0.1` (não ficam acessíveis pela rede). Postgres e a porta AMQP
+  do RabbitMQ **não** são publicados, para não conflitar com serviços que você já tenha rodando. Para abrir o banco: `docker compose exec postgres psql -U agenda agenda`.
 - Parar e apagar os dados: `docker compose down -v`.
 
 ## Desenvolvimento local
 
-Pré-requisitos: .NET 10 SDK, Node 24 (ou 22.18+) e Docker (para Postgres e RabbitMQ).
+Pré-requisitos: .NET 10 SDK, Node 24.12+ (ou 22.18+) e Docker (para Postgres e RabbitMQ).
 
 ```bash
 # 1. Postgres e RabbitMQ (mesmas credenciais do appsettings.json)
@@ -201,7 +201,7 @@ O desafio deixa as regras a critério do candidato; estas foram definidas no pro
   DDD de 11 a 99 sem terminar em 0; celular começa com 9 após o DDD. Exibido como `(11) 91234-5678`.
 - **C5. Unicidade por usuário:** o mesmo usuário não pode ter dois contatos com o mesmo e-mail nem com
   o mesmo telefone (409). Usuários diferentes podem.
-- **C6. Favorito:** marcar/desmarcar dedicado; favoritos aparecem primeiro na ordenação padrão.
+- **C6. Favorito:** marcar/desmarcar dedicado; favoritos sempre aparecem primeiro, em qualquer ordenação.
 - **C7. Concorrência otimista:** a edição envia a versão lida; se o contato mudou nesse meio-tempo, 409.
 - **C8. Exclusão:** física (hard delete); o histórico de auditoria permanece.
 - **C9. Listagem:** paginada (padrão 10, máximo 50), busca em nome/e-mail/telefone (telefone comparado
@@ -209,8 +209,9 @@ O desafio deixa as regras a critério do candidato; estas foram definidas no pro
 - **C10. Auditoria:** criar, editar, favoritar e excluir publicam um evento; o Worker grava o histórico,
   que o usuário consulta por contato.
 
-C2–C5 são garantidas no **domínio** (invariantes) e no **FluentValidation** (mensagens amigáveis por
-campo); o front repete C2–C4 para dar retorno imediato.
+C2–C4 são garantidas no **domínio** (invariantes) e no **FluentValidation** (mensagens amigáveis por
+campo); o front repete essas regras para dar retorno imediato. C5 é verificada nos handlers e garantida
+pelos índices únicos do banco (duas requisições simultâneas também resultam em 409).
 
 ## API
 

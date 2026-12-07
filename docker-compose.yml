@@ -3,6 +3,7 @@
 #   Swagger ..... http://localhost:5080/swagger
 #   RabbitMQ .... http://localhost:15672 (usuário/senha: agenda/agenda)
 # Funciona sem .env (padrões locais abaixo). Para trocar valores: cp .env.example .env
+# As portas ficam só em 127.0.0.1: o painel do RabbitMQ e a API não ficam expostos na rede.
 
 name: agenda
 
@@ -36,7 +37,7 @@ services:
       RABBITMQ_DEFAULT_USER: ${RABBITMQ_USER:-agenda}
       RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD:-agenda}
     ports:
-      - "${RABBITMQ_MANAGEMENT_PORT:-15672}:15672"
+      - "127.0.0.1:${RABBITMQ_MANAGEMENT_PORT:-15672}:15672"
     healthcheck:
       test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
       interval: 10s
@@ -52,7 +53,7 @@ services:
       <<: [*database, *rabbitmq]
       Jwt__Secret: ${JWT_SECRET:-troque-este-segredo-local-apenas-para-desenvolvimento}
     ports:
-      - "${API_PORT:-5080}:8080"
+      - "127.0.0.1:${API_PORT:-5080}:8080"
     depends_on:
       postgres:
         condition: service_healthy
@@ -76,7 +77,7 @@ services:
   web:
     build: frontend
     ports:
-      - "${WEB_PORT:-8080}:80"
+      - "127.0.0.1:${WEB_PORT:-8080}:80"
     depends_on:
       api:
         condition: service_healthy
