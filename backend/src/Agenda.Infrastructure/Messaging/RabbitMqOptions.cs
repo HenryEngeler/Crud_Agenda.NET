@@ -14,4 +14,10 @@ public sealed class RabbitMqOptions
     public string Password { get; set; } = "guest";
 
     public string VirtualHost { get; set; } = "/";
+
+    /// <summary>Tempo máximo que uma publicação pode segurar a request (conexão + envio + confirmação).</summary>
+    public int PublishTimeoutSeconds { get; set; } = 3;
+
+    /// <summary>Nome da conexão exibido no painel do RabbitMQ (padrão: nome do processo).</summary>
+    public string? ClientName { get; set; }
 }

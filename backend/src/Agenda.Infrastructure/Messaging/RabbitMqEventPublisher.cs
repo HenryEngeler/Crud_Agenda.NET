@@ -9,6 +9,8 @@ namespace Agenda.Infrastructure.Messaging;
 /// <summary>
 /// Publica eventos de contato no exchange topic com confirmação do broker.
 /// Nunca lança: o dado já foi gravado, então uma falha aqui é logada e não derruba a request.
+/// Toda a publicação tem um teto de tempo (<see cref="RabbitMqOptions.PublishTimeoutSeconds"/>), inclusive
+/// a espera pela conexão e pela confirmação do broker (ex.: broker travado por alarme de disco/memória).
 /// </summary>
 public sealed class RabbitMqEventPublisher(
     RabbitMqConnection connection,
@@ -24,6 +26,10 @@ public sealed class RabbitMqEventPublisher(
     {
         if (events.Count == 0)
             return;
+
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        timeout.CancelAfter(TimeSpan.FromSeconds(connection.Settings.PublishTimeoutSeconds));
+        ct = timeout.Token;
 
         try
         {
@@ -46,6 +52,10 @@ public sealed class RabbitMqEventPublisher(
 
                 await channel.BasicPublishAsync(RabbitMqTopology.Exchange, routingKey, mandatory: false, properties, body, ct);
             }
+        }
+        catch (BrokerUnavailableException ex)
+        {
+            logger.LogWarning("{Count} evento(s) não publicado(s): {Reason}", events.Count, ex.Message);
         }
         catch (Exception ex)
         {

@@ -22,6 +22,7 @@ public sealed class MessagingFixture : IAsyncLifetime
     private readonly RabbitMqContainer _rabbit = new RabbitMqBuilder("rabbitmq:4-management-alpine")
         .WithUsername("agenda")
         .WithPassword("agenda")
+        .WithPortBinding(15672, assignRandomHostPort: true)
         .Build();
 
     private IConnection? _connection;
@@ -78,6 +79,27 @@ public sealed class MessagingFixture : IAsyncLifetime
         await using var channel = await OpenChannelAsync();
         await channel.QueuePurgeAsync(RabbitMqTopology.AuditQueue);
         await channel.QueuePurgeAsync(RabbitMqTopology.DeadLetterQueue);
+    }
+
+    /// <summary>Derruba, pelo lado do broker, as conexões com o nome informado (simula queda de rede/restart).</summary>
+    public async Task ForceCloseConnectionsAsync(string clientName)
+    {
+        using var http = new HttpClient { BaseAddress = new Uri($"http://{_rabbit.Hostname}:{_rabbit.GetMappedPublicPort(15672)}") };
+        http.DefaultRequestHeaders.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue(
+            "Basic", Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes("agenda:agenda")));
+
+        await WaitUntilAsync(async () =>
+        {
+            var json = await http.GetStringAsync("/api/connections");
+            using var doc = System.Text.Json.JsonDocument.Parse(json);
+            var names = doc.RootElement.EnumerateArray()
+                .Where(c => c.GetProperty("client_properties").TryGetProperty("connection_name", out var n) && n.GetString() == clientName)
+                .Select(c => c.GetProperty("name").GetString()!)
+                .ToList();
+            foreach (var name in names)
+                await http.DeleteAsync($"/api/connections/{Uri.EscapeDataString(name)}");
+            return names.Count > 0;
+        }, timeoutSeconds: 15);
     }
 
     public static async Task WaitUntilAsync(Func<Task<bool>> condition, int timeoutSeconds = 10)

@@ -102,4 +102,41 @@ public class AuditConsumerServiceTests(MessagingFixture fx) : IAsyncLifetime
         (await CountAsync(contactId)).ShouldBe(1);
         (await channel.MessageCountAsync(RabbitMqTopology.DeadLetterQueue)).ShouldBe(0u);
     }
+
+}
+
+[Collection(MessagingCollection.Name)]
+public class AuditConsumerWithDatabaseDownTests(MessagingFixture fx)
+{
+    [Fact]
+    public async Task Banco_fora_do_ar_devolve_a_mensagem_para_a_fila()
+    {
+        await fx.PurgeQueuesAsync();
+        var configuration = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
+        {
+            ["ConnectionStrings:Postgres"] = "Host=127.0.0.1;Port=1;Database=x;Username=x;Password=x;Timeout=1",
+            ["RabbitMq:HostName"] = fx.Options.HostName,
+            ["RabbitMq:Port"] = fx.Options.Port.ToString(),
+            ["RabbitMq:UserName"] = "agenda",
+            ["RabbitMq:Password"] = "agenda",
+        }).Build();
+        await using var services = new ServiceCollection()
+            .AddLogging()
+            .AddPersistence(configuration)
+            .AddMessaging(configuration)
+            .AddSingleton<AuditConsumerService>()
+            .BuildServiceProvider();
+        var consumer = services.GetRequiredService<AuditConsumerService>();
+        await consumer.StartAsync(CancellationToken.None);
+
+        await services.GetRequiredService<IEventPublisher>().PublishAsync(
+            [new ContactDeleted(Guid.NewGuid(), Guid.NewGuid(), DateTime.UtcNow)], CancellationToken.None);
+        await Task.Delay(TimeSpan.FromSeconds(3)); // ao menos uma tentativa + espera de retry
+
+        await consumer.StopAsync(CancellationToken.None);
+
+        await using var channel = await fx.OpenChannelAsync();
+        await MessagingFixture.WaitUntilAsync(async () => await channel.MessageCountAsync(RabbitMqTopology.AuditQueue) == 1);
+        (await channel.MessageCountAsync(RabbitMqTopology.DeadLetterQueue)).ShouldBe(0u);
+    }
 }

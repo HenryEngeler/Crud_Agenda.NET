@@ -72,4 +72,13 @@ public class ContactAuditWriterTests(MessagingFixture fx)
 
         await Should.ThrowAsync<InvalidAuditMessageException>(() => WriteAsync(id, action, body));
     }
+
+    [Fact]
+    public async Task Payload_que_o_banco_rejeita_para_sempre_e_invalido()
+    {
+        var body = Encoding.UTF8.GetBytes(
+            $$"""{"contactId":"{{Guid.NewGuid()}}","userId":"{{Guid.NewGuid()}}","name":"A\u0000B","occurredAt":"2026-12-06T12:00:00Z"}""");
+
+        await Should.ThrowAsync<InvalidAuditMessageException>(() => WriteAsync(Guid.CreateVersion7().ToString(), "Created", body));
+    }
 }

@@ -1,3 +1,6 @@
+using System.Diagnostics;
+using System.Net;
+using System.Net.Sockets;
 using System.Text;
 using Agenda.Application.Abstractions;
 using Agenda.Domain.Common;
@@ -5,6 +8,7 @@ using Agenda.Domain.Contacts;
 using Agenda.Infrastructure.Messaging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
+using RabbitMQ.Client;
 using Shouldly;
 
 namespace Agenda.Infrastructure.Tests.Messaging;
@@ -76,5 +80,95 @@ public class RabbitMqEventPublisherTests(MessagingFixture fx) : IAsyncLifetime
 
         await Should.NotThrowAsync(() => Publisher(options).PublishAsync(
             [new ContactDeleted(Guid.NewGuid(), Guid.NewGuid(), Now)], CancellationToken.None));
+    }
+
+    /// <summary>Servidor TCP que aceita a conexão e nunca responde (broker travado / pacotes descartados).</summary>
+    private static TcpListener SilentBroker()
+    {
+        var listener = new TcpListener(IPAddress.Loopback, 0);
+        listener.Start();
+        _ = Task.Run(async () =>
+        {
+            var held = new List<TcpClient>();
+            try { while (true) held.Add(await listener.AcceptTcpClientAsync()); } catch { /* parado */ }
+        });
+        return listener;
+    }
+
+    [Fact]
+    public async Task Broker_que_nao_responde_nao_segura_requests_concorrentes()
+    {
+        using var listener = SilentBroker();
+        var options = fx.Options;
+        options.HostName = "127.0.0.1";
+        options.Port = ((IPEndPoint)listener.LocalEndpoint).Port;
+        options.PublishTimeoutSeconds = 1;
+        var publisher = Publisher(options);
+        var stopwatch = Stopwatch.StartNew();
+
+        await Task.WhenAll(Enumerable.Range(0, 5).Select(_ => publisher.PublishAsync(
+            [new ContactDeleted(Guid.NewGuid(), Guid.NewGuid(), Now)], CancellationToken.None)));
+
+        stopwatch.Elapsed.ShouldBeLessThan(TimeSpan.FromSeconds(3));
+        listener.Stop();
+    }
+
+    [Fact]
+    public async Task Apos_falha_o_circuito_evita_novas_tentativas_imediatas()
+    {
+        using var listener = SilentBroker();
+        var options = fx.Options;
+        options.HostName = "127.0.0.1";
+        options.Port = ((IPEndPoint)listener.LocalEndpoint).Port;
+        options.PublishTimeoutSeconds = 1;
+        var publisher = Publisher(options);
+        await publisher.PublishAsync([new ContactDeleted(Guid.NewGuid(), Guid.NewGuid(), Now)], CancellationToken.None);
+
+        var stopwatch = Stopwatch.StartNew();
+        await publisher.PublishAsync([new ContactDeleted(Guid.NewGuid(), Guid.NewGuid(), Now)], CancellationToken.None);
+
+        stopwatch.Elapsed.ShouldBeLessThan(TimeSpan.FromMilliseconds(300));
+        listener.Stop();
+    }
+}
+
+[Collection(MessagingCollection.Name)]
+public class RabbitMqConnectionTests(MessagingFixture fx)
+{
+    private RabbitMqConnection NewConnection(string clientName)
+    {
+        var options = fx.Options;
+        options.ClientName = clientName;
+        return new RabbitMqConnection(Options.Create(options), NullLogger<RabbitMqConnection>.Instance);
+    }
+
+    [Fact]
+    public async Task Queda_pelo_broker_e_recuperada_sem_abrir_outra_conexao()
+    {
+        var name = $"teste-{Guid.NewGuid():N}";
+        await using var connection = NewConnection(name);
+        var first = await connection.GetAsync(CancellationToken.None);
+
+        await fx.ForceCloseConnectionsAsync(name);
+        await MessagingFixture.WaitUntilAsync(() => Task.FromResult(!first.IsOpen), timeoutSeconds: 5);
+
+        // Durante a recuperação: falha rápido em vez de abrir uma segunda conexão.
+        await Should.ThrowAsync<BrokerUnavailableException>(() => connection.GetAsync(CancellationToken.None));
+
+        await MessagingFixture.WaitUntilAsync(() => Task.FromResult(first.IsOpen), timeoutSeconds: 20);
+        (await connection.GetAsync(CancellationToken.None)).ShouldBeSameAs(first);
+    }
+
+    [Fact]
+    public async Task Conexao_fechada_pela_aplicacao_e_recriada()
+    {
+        await using var connection = NewConnection($"teste-{Guid.NewGuid():N}");
+        var first = await connection.GetAsync(CancellationToken.None);
+        await first.CloseAsync();
+
+        var second = await connection.GetAsync(CancellationToken.None);
+
+        second.ShouldNotBeSameAs(first);
+        second.IsOpen.ShouldBeTrue();
     }
 }

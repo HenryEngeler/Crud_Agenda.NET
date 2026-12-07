@@ -2,6 +2,7 @@ using System.Text;
 using System.Text.Json;
 using Agenda.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
+using Npgsql;
 
 namespace Agenda.Infrastructure.Messaging;
 
@@ -25,14 +26,25 @@ public sealed class ContactAuditWriter(AgendaDbContext db)
 
         var (contactId, userId, occurredAt, payload) = Parse(body);
 
-        var inserted = await db.Database.ExecuteSqlAsync($"""
-            INSERT INTO contact_audit_logs (id, contact_id, user_id, action, payload, occurred_at)
-            VALUES ({id}, {contactId}, {userId}, {action}, CAST({payload} AS jsonb), {occurredAt})
-            ON CONFLICT (id) DO NOTHING
-            """, ct);
+        try
+        {
+            var inserted = await db.Database.ExecuteSqlAsync($"""
+                INSERT INTO contact_audit_logs (id, contact_id, user_id, action, payload, occurred_at)
+                VALUES ({id}, {contactId}, {userId}, {action}, CAST({payload} AS jsonb), {occurredAt})
+                ON CONFLICT (id) DO NOTHING
+                """, ct);
 
-        return inserted == 1;
+            return inserted == 1;
+        }
+        catch (PostgresException ex) when (IsPermanentDataError(ex.SqlState))
+        {
+            // Classe 22 (dado inválido, ex.: \u0000 no jsonb) e 23 (restrição): repetir nunca vai funcionar.
+            throw new InvalidAuditMessageException($"Rejeitada pelo banco ({ex.SqlState}): {ex.MessageText}");
+        }
     }
+
+    private static bool IsPermanentDataError(string sqlState)
+        => sqlState.StartsWith("22", StringComparison.Ordinal) || sqlState.StartsWith("23", StringComparison.Ordinal);
 
     private static (Guid ContactId, Guid UserId, DateTime OccurredAt, string Payload) Parse(ReadOnlyMemory<byte> body)
     {
