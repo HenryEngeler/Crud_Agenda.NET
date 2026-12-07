@@ -9,3 +9,12 @@ for (const key of ['localStorage', 'sessionStorage'] as const) {
     Object.defineProperty(globalThis, key, { value: dom.window[key], configurable: true, writable: true })
   }
 }
+
+// Desmonta os componentes montados com attachTo entre os testes (Dialog/Drawer usam teleport no body).
+import { afterEach } from 'vitest'
+import { enableAutoUnmount } from '@vue/test-utils'
+
+enableAutoUnmount(afterEach)
+afterEach(() => {
+  document.body.innerHTML = ''
+})

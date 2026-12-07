@@ -69,10 +69,14 @@ function onSort(event: DataTableSortEvent) {
       </div>
     </template>
 
-    <Column header="" header-class="col-favorite" body-class="col-favorite">
+    <Column header-class="col-favorite" body-class="col-favorite">
+      <template #header>
+        <span class="sr-only">Favorito</span>
+      </template>
       <template #body="{ data }">
         <FavoriteToggle
           :active="data.isFavorite"
+          :name="data.name"
           :loading="busyIds.has(data.id)"
           @toggle="emit('toggle-favorite', data)"
         />

@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import Button from 'primevue/button'
 
-defineProps<{ active: boolean; loading?: boolean }>()
+/** Botão de alternância: rótulo fixo (com o nome do contato) + aria-pressed indicando o estado. */
+defineProps<{ active: boolean; name: string; loading?: boolean }>()
 defineEmits<{ toggle: [] }>()
 </script>
 
@@ -14,7 +15,7 @@ defineEmits<{ toggle: [] }>()
     severity="secondary"
     :loading="loading"
     :aria-pressed="active"
-    :aria-label="active ? 'Remover dos favoritos' : 'Marcar como favorito'"
+    :aria-label="`Favorito: ${name}`"
     v-tooltip.top="active ? 'Remover dos favoritos' : 'Marcar como favorito'"
     @click="$emit('toggle')"
   />
