@@ -1,0 +1,103 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  backend:
+    name: Backend (.NET 10)
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: '10.0.x'
+
+      # Testes de unidade e de integração (Testcontainers: PostgreSQL e RabbitMQ reais)
+      # + meta de 80% de linhas em Domain e Application.
+      - name: Testes e cobertura
+        run: backend/scripts/coverage.sh
+
+      - name: Relatório de cobertura
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: cobertura-backend
+          path: backend/coverage/report
+          if-no-files-found: ignore
+
+  frontend:
+    name: Front (Vue + PrimeVue)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - run: npm ci
+
+      # Os scripts de lint usam --fix: no CI, qualquer correção pendente falha o job.
+      - name: Lint
+        run: |
+          npm run lint
+          git diff --exit-code
+
+      - name: Type-check
+        run: npm run type-check
+
+      # Vitest com meta de 80% de linhas e funções.
+      - name: Testes e cobertura
+        run: npm run test:coverage
+
+      - name: Build
+        run: npm run build-only
+
+      - name: Relatório de cobertura
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: cobertura-front
+          path: frontend/coverage
+          if-no-files-found: ignore
+
+  docker:
+    name: Docker (compose + teste de fumaça)
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Subir a stack
+        run: docker compose up --build --detach --wait --wait-timeout 300
+
+      # Pelo nginx: SPA, cadastro, contato e histórico gravado pelo Worker via RabbitMQ.
+      - name: Teste de fumaça
+        run: .github/scripts/smoke.sh
+
+      - name: Logs dos containers
+        if: failure()
+        run: docker compose logs --no-color
+
+      - name: Derrubar a stack
+        if: always()
+        run: docker compose down --volumes

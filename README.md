@@ -1,5 +1,7 @@
 # Agenda de Contatos
 
+[![CI](https://github.com/HenryEngeler/Crud_Agenda.NET/actions/workflows/ci.yml/badge.svg)](https://github.com/HenryEngeler/Crud_Agenda.NET/actions/workflows/ci.yml)
+
 CRUD de contatos (nome, e-mail e telefone) com autenticação, feito como desafio técnico:
 **API em .NET 10** (Clean Architecture + CQRS), **front em Vue 3 + PrimeVue**, **PostgreSQL**,
 **RabbitMQ** com um Worker de auditoria e tudo empacotado em **Docker**.
@@ -13,7 +15,7 @@ CRUD de contatos (nome, e-mail e telefone) com autenticação, feito como desafi
 | Entity Framework | EF Core 10 + Npgsql (escrita, migrations, concorrência otimista) |
 | Bibliotecas acessórias | Dapper (leitura), Mapperly (mapeamento), FluentValidation, MediatR |
 | Swagger | Swashbuckle com esquema Bearer e comentários XML |
-| Clean code e cobertura de testes | 224 testes no backend (97% de linhas), 181 no front (91% de linhas) |
+| Clean code e cobertura de testes | 224 testes no backend (98% de linhas), 181 no front (91% de linhas), rodando no CI |
 | Diferencial: CQRS | Commands (EF) e queries (Dapper) separados via MediatR |
 | Diferencial: autenticação/segurança | JWT, hash de senha, isolamento por usuário |
 | Diferencial: RabbitMQ | Eventos de contato → Worker grava o histórico (com DLQ) |
@@ -84,6 +86,12 @@ Sem `RabbitMq:HostName`, a API funciona normalmente e apenas loga os eventos; o 
 
 ## Testes
 
+O **CI (GitHub Actions)** roda a cada push na `main` e em pull requests, em três jobs paralelos:
+backend (testes + meta de cobertura), front (lint, type-check, testes + meta de cobertura, build) e
+Docker (`docker compose up --wait` + teste de fumaça pelo nginx: cadastro, contato e histórico gravado
+pelo Worker — [`.github/scripts/smoke.sh`](.github/scripts/smoke.sh)). Os relatórios de cobertura
+ficam como artefatos de cada execução.
+
 **Backend** (xUnit, Shouldly, NSubstitute, Testcontainers) — **precisa de Docker** rodando, porque os
 testes de integração sobem PostgreSQL e RabbitMQ reais em containers:
 
@@ -93,7 +101,7 @@ backend/scripts/coverage.sh          # testes + relatório em backend/coverage/r
 ```
 
 O script falha se Domain ou Application ficarem abaixo de 80% de linhas (`COVERAGE_MIN` muda a meta).
-Hoje: Domain 96,9%, Application 99,6%, Api 98,9%, Infrastructure 95,3% (total 97,1%).
+Hoje: Domain 96,9%, Application 99,6%, Api 98,9%, Infrastructure 97,4% (total 98,1%).
 
 | Projeto | O que cobre |
 |---|---|
@@ -289,6 +297,6 @@ Erros seguem o ProblemDetails (RFC 9457, sucessora da 7807), com chaves em camel
 
 - Outbox transacional para garantir a entrega dos eventos.
 - Refresh token e revogação de sessão.
-- Testes end-to-end (Playwright) no CI — o fluxo completo foi verificado com um roteiro Playwright
-  contra a stack do Docker, mas ele não está versionado.
+- Testes end-to-end no navegador (Playwright) no CI — o fluxo completo foi verificado com um roteiro
+  Playwright contra a stack do Docker, mas ele não está versionado; o CI cobre o fluxo pela API.
 - Código de erro no ProblemDetails para os conflitos de duplicidade.
