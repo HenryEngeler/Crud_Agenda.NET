@@ -36,3 +36,13 @@ body {
   color: var(--p-red-500);
   font-size: 0.875rem;
 }
+
+a {
+  color: var(--p-primary-color);
+  font-weight: 500;
+  text-decoration: none;
+}
+
+a:hover {
+  text-decoration: underline;
+}
