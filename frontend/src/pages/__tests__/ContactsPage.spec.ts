@@ -86,7 +86,7 @@ describe('ContactsPage', () => {
     expect(bodyText()).toContain('Excluir "Ana Souza"? Esta ação não pode ser desfeita.')
     expect(contactsApi.remove).not.toHaveBeenCalled()
 
-    buttonByText('Excluir', $('.p-confirmdialog')).click()
+    buttonByText('Excluir', $('[role="alertdialog"]')).click()
     await flush()
 
     expect(contactsApi.remove).toHaveBeenCalledWith('c1')

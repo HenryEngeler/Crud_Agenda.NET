@@ -48,7 +48,7 @@ describe('ContactHistoryDrawer', () => {
 
     await open()
 
-    expect(bodyText()).toContain('Ocorreu um erro inesperado.')
+    expect(document.querySelector('[role="alert"]')?.textContent).toContain('Ocorreu um erro inesperado.')
   })
 
   it('401 não mostra erro (o interceptor já leva ao login)', async () => {
@@ -56,6 +56,8 @@ describe('ContactHistoryDrawer', () => {
 
     await open()
 
+    expect(bodyText()).toContain('Histórico — Ana Souza')
     expect(bodyText()).not.toContain('Sessão inválida')
+    expect(document.querySelector('[role="alert"]')).toBeNull()
   })
 })
