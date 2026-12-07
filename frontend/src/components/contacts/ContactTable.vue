@@ -114,6 +114,7 @@ function onSort(event: DataTableSortEvent) {
             text
             rounded
             severity="secondary"
+            :disabled="busyIds.has(data.id)"
             :aria-label="`Editar ${data.name}`"
             v-tooltip.top="'Editar'"
             @click="emit('edit', data)"

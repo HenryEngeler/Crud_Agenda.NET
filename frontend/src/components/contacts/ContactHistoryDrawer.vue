@@ -50,6 +50,7 @@ watch(
       void load()
     }
   },
+  { immediate: true },
 )
 </script>
 

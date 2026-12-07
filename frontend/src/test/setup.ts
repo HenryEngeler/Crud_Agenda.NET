@@ -19,3 +19,18 @@ enableAutoUnmount(afterEach)
 beforeEach(() => {
   document.body.innerHTML = ''
 })
+
+// jsdom não implementa matchMedia (usado pela DataTable e pelo tema).
+if (typeof window.matchMedia !== 'function') {
+  window.matchMedia = (query: string) =>
+    ({
+      matches: false,
+      media: query,
+      onchange: null,
+      addEventListener: () => {},
+      removeEventListener: () => {},
+      addListener: () => {},
+      removeListener: () => {},
+      dispatchEvent: () => false,
+    }) as MediaQueryList
+}

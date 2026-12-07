@@ -74,9 +74,9 @@ function openHistory(contact: Contact) {
   historyVisible.value = true
 }
 
-async function save(input: ContactInput) {
-  if (editing.value) {
-    await contacts.update(editing.value, input)
+async function save(input: ContactInput, current: Contact | null) {
+  if (current) {
+    await contacts.update(current, input)
     toast.add({ severity: 'success', summary: 'Contato atualizado.', life: 3000 })
   } else {
     await contacts.create(input)

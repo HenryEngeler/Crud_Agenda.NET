@@ -123,6 +123,22 @@ describe('useContacts', () => {
     expect(lastQuery().page).toBe(1)
   })
 
+  it.each([
+    [12, 2],
+    [0, 1],
+  ])('lista vazia na página 3 com total %i volta para a página %i', async (total, expectedPage) => {
+    const contacts = useContacts()
+    list
+      .mockResolvedValueOnce({ items: [], page: 3, pageSize: 10, totalCount: total, totalPages: Math.ceil(total / 10) })
+      .mockResolvedValueOnce(page([contact('1')], total, expectedPage))
+
+    await contacts.setPage(3, 10)
+
+    expect(list).toHaveBeenCalledTimes(2)
+    expect(lastQuery().page).toBe(expectedPage)
+    expect(contacts.query.page).toBe(expectedPage)
+  })
+
   it('create rejeitado propaga o ApiError e não recarrega', async () => {
     const contacts = useContacts()
     const conflict = new ApiError(409, 'Conflito.', 'Você já possui um contato com este e-mail.')
