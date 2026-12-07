@@ -11,6 +11,9 @@ namespace Agenda.Infrastructure.Messaging;
 /// Nunca lança: o dado já foi gravado, então uma falha aqui é logada e não derruba a request.
 /// Toda a publicação tem um teto de tempo (<see cref="RabbitMqOptions.PublishTimeoutSeconds"/>), inclusive
 /// a espera pela conexão e pela confirmação do broker (ex.: broker travado por alarme de disco/memória).
+/// A topologia é declarada uma vez por conexão e de novo depois de qualquer falha (ex.: exchange removido).
+/// Cada publicação usa um canal próprio: um canal com confirmação compartilhado entre requisições
+/// concorrentes exigiria serializar as publicações.
 /// </summary>
 public sealed class RabbitMqEventPublisher(
     RabbitMqConnection connection,
@@ -21,6 +24,9 @@ public sealed class RabbitMqEventPublisher(
 
     private static readonly CreateChannelOptions ConfirmedChannel =
         new(publisherConfirmationsEnabled: true, publisherConfirmationTrackingEnabled: true);
+
+    // Conexão em que a topologia já foi declarada (null = declarar na próxima publicação).
+    private IConnection? _declaredOn;
 
     public async Task PublishAsync(IReadOnlyCollection<IDomainEvent> events, CancellationToken ct)
     {
@@ -35,7 +41,11 @@ public sealed class RabbitMqEventPublisher(
         {
             var conn = await connection.GetAsync(ct);
             await using var channel = await conn.CreateChannelAsync(ConfirmedChannel, ct);
-            await RabbitMqTopology.DeclareAsync(channel, ct);
+            if (!ReferenceEquals(Volatile.Read(ref _declaredOn), conn))
+            {
+                await RabbitMqTopology.DeclareAsync(channel, ct);
+                Volatile.Write(ref _declaredOn, conn);
+            }
 
             foreach (var domainEvent in events)
             {
@@ -55,10 +65,12 @@ public sealed class RabbitMqEventPublisher(
         }
         catch (BrokerUnavailableException ex)
         {
+            Volatile.Write(ref _declaredOn, null);
             logger.LogWarning("{Count} evento(s) não publicado(s): {Reason}", events.Count, ex.Message);
         }
         catch (Exception ex)
         {
+            Volatile.Write(ref _declaredOn, null);
             logger.LogError(ex, "Falha ao publicar {Count} evento(s) no RabbitMQ", events.Count);
         }
     }

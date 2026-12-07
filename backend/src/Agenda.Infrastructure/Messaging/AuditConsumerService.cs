@@ -10,7 +10,8 @@ namespace Agenda.Infrastructure.Messaging;
 /// Consome a fila de auditoria e grava o histórico. Ack manual:
 /// sucesso → ack; mensagem inválida → nack sem requeue (vai para a DLQ);
 /// falha transitória (ex.: banco fora) → espera e devolve para a fila.
-/// Se o broker não estiver disponível, tenta reconectar até o serviço ser parado.
+/// Se o broker não estiver disponível, tenta reconectar até o serviço ser parado. Se o consumidor
+/// for cancelado pelo broker (ex.: fila removida) ou o canal for fechado, recria canal e consumidor.
 /// </summary>
 public sealed class AuditConsumerService(
     RabbitMqConnection connection,
@@ -29,8 +30,12 @@ public sealed class AuditConsumerService(
         {
             try
             {
-                await ConsumeAsync(stoppingToken);
-                await Task.Delay(Timeout.Infinite, stoppingToken);
+                var lost = await ConsumeAsync(stoppingToken);
+                await lost.WaitAsync(stoppingToken);
+                logger.LogWarning("Consumidor da fila {Queue} perdido; inscrevendo de novo", RabbitMqTopology.AuditQueue);
+                // O canal perdido é descartado (não volta no recovery automático) e o laço cria outro.
+                await CloseChannelAsync();
+                await Task.Delay(RetryDelay, stoppingToken);
             }
             catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
             {
@@ -58,7 +63,8 @@ public sealed class AuditConsumerService(
         await CloseChannelAsync();
     }
 
-    private async Task ConsumeAsync(CancellationToken stoppingToken)
+    /// <summary>Inscreve o consumidor; a tarefa devolvida termina se ele for cancelado ou o canal fechar.</summary>
+    private async Task<Task> ConsumeAsync(CancellationToken stoppingToken)
     {
         var conn = await connection.GetAsync(stoppingToken);
         var channel = await conn.CreateChannelAsync(cancellationToken: stoppingToken);
@@ -67,11 +73,24 @@ public sealed class AuditConsumerService(
         await RabbitMqTopology.DeclareAsync(channel, stoppingToken);
         await channel.BasicQosAsync(prefetchSize: 0, prefetchCount: Prefetch, global: false, stoppingToken);
 
+        var lost = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var consumer = new AsyncEventingBasicConsumer(channel);
         consumer.ReceivedAsync += (_, delivery) => HandleAsync(channel, delivery, stoppingToken);
+        consumer.UnregisteredAsync += (_, _) =>
+        {
+            lost.TrySetResult();
+            return Task.CompletedTask;
+        };
+        channel.ChannelShutdownAsync += (_, args) =>
+        {
+            if (args.Initiator != ShutdownInitiator.Application)
+                lost.TrySetResult();
+            return Task.CompletedTask;
+        };
         await channel.BasicConsumeAsync(RabbitMqTopology.AuditQueue, autoAck: false, consumer, stoppingToken);
 
         logger.LogInformation("Consumindo a fila {Queue}", RabbitMqTopology.AuditQueue);
+        return lost.Task;
     }
 
     private async Task HandleAsync(IChannel channel, BasicDeliverEventArgs delivery, CancellationToken stoppingToken)

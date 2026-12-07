@@ -71,6 +71,25 @@ public class AuditConsumerServiceTests(MessagingFixture fx) : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Fila_removida_o_consumidor_se_reinscreve()
+    {
+        await using (var admin = await fx.OpenChannelAsync())
+        {
+            // Só remove depois que o consumidor estiver inscrito (StartAsync retorna antes disso).
+            await MessagingFixture.WaitUntilAsync(async () =>
+                (await admin.QueueDeclarePassiveAsync(RabbitMqTopology.AuditQueue)).ConsumerCount == 1);
+            await admin.QueueDeleteAsync(RabbitMqTopology.AuditQueue);
+        }
+
+        // Recria a fila (o consumidor antigo foi cancelado pelo broker) e publica nela.
+        var contactId = Guid.NewGuid();
+        await using (await fx.OpenChannelAsync()) { }
+        await _services.GetRequiredService<IEventPublisher>().PublishAsync([NewEvent(contactId)], CancellationToken.None);
+
+        await MessagingFixture.WaitUntilAsync(async () => await CountAsync(contactId) == 1, timeoutSeconds: 20);
+    }
+
+    [Fact]
     public async Task Mensagem_invalida_vai_para_dlq_e_a_proxima_e_processada()
     {
         var validContact = Guid.NewGuid();
