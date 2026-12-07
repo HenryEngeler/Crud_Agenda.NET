@@ -41,6 +41,7 @@ describe('registerSchema', () => {
 
   it.each([
     ['', 'A senha é obrigatória.'],
+    ['        ', 'A senha é obrigatória.'],
     ['Se1', 'A senha deve ter no mínimo 8 caracteres.'],
     ['senha123', 'A senha deve conter ao menos uma letra maiúscula.'],
     ['SENHA123', 'A senha deve conter ao menos uma letra minúscula.'],

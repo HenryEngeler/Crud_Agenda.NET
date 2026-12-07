@@ -11,10 +11,11 @@ for (const key of ['localStorage', 'sessionStorage'] as const) {
 }
 
 // Desmonta os componentes montados com attachTo entre os testes (Dialog/Drawer usam teleport no body).
-import { afterEach } from 'vitest'
+import { afterEach, beforeEach } from 'vitest'
 import { enableAutoUnmount } from '@vue/test-utils'
 
 enableAutoUnmount(afterEach)
-afterEach(() => {
+// Limpa sobras (ex.: overlays do PrimeVue) antes de cada teste — depois do desmonte, nunca antes.
+beforeEach(() => {
   document.body.innerHTML = ''
 })

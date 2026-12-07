@@ -28,8 +28,11 @@ async function submit() {
     emit('success')
   } catch (error) {
     const apiError = applyApiError(error)
-    if (apiError.status === 0 || apiError.status >= 500)
+    // Falha de conexão/servidor: só o toast (a mensagem não é sobre o formulário).
+    if (apiError.status === 0 || apiError.status >= 500) {
+      formError.value = null
       toast.add({ severity: 'error', summary: 'Erro', detail: apiError.message, life: 5000 })
+    }
   } finally {
     loading.value = false
   }
@@ -62,11 +65,14 @@ async function submit() {
         input-id="login-password"
         :feedback="false"
         toggle-mask
-        autocomplete="current-password"
+        :input-props="{
+          autocomplete: 'current-password',
+          'aria-describedby': errors.password ? 'login-password-error' : undefined,
+        }"
         :invalid="!!errors.password"
         fluid
       />
-      <small v-if="errors.password" class="field-error">{{ errors.password }}</small>
+      <small v-if="errors.password" id="login-password-error" class="field-error">{{ errors.password }}</small>
     </div>
 
     <Button type="submit" label="Entrar" icon="pi pi-sign-in" :loading="loading" fluid />

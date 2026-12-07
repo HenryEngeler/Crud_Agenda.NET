@@ -29,8 +29,11 @@ async function submit() {
   } catch (error) {
     // E-mail já cadastrado (409) aparece no próprio campo.
     const apiError = applyApiError(error, 'email')
-    if (apiError.status === 0 || apiError.status >= 500)
+    // Falha de conexão/servidor: só o toast (a mensagem não é sobre o formulário).
+    if (apiError.status === 0 || apiError.status >= 500) {
+      formError.value = null
       toast.add({ severity: 'error', summary: 'Erro', detail: apiError.message, life: 5000 })
+    }
   } finally {
     loading.value = false
   }
@@ -48,10 +51,11 @@ async function submit() {
         v-model="form.name"
         autocomplete="name"
         :invalid="!!errors.name"
+        :aria-describedby="errors.name ? 'register-name-error' : undefined"
         fluid
         autofocus
       />
-      <small v-if="errors.name" class="field-error">{{ errors.name }}</small>
+      <small v-if="errors.name" id="register-name-error" class="field-error">{{ errors.name }}</small>
     </div>
 
     <div class="field">
@@ -62,9 +66,10 @@ async function submit() {
         type="email"
         autocomplete="email"
         :invalid="!!errors.email"
+        :aria-describedby="errors.email ? 'register-email-error' : undefined"
         fluid
       />
-      <small v-if="errors.email" class="field-error">{{ errors.email }}</small>
+      <small v-if="errors.email" id="register-email-error" class="field-error">{{ errors.email }}</small>
     </div>
 
     <div class="field">
@@ -73,7 +78,10 @@ async function submit() {
         v-model="form.password"
         input-id="register-password"
         toggle-mask
-        autocomplete="new-password"
+        :input-props="{
+          autocomplete: 'new-password',
+          'aria-describedby': errors.password ? 'register-password-error' : undefined,
+        }"
         :invalid="!!errors.password"
         fluid
       >
@@ -81,7 +89,7 @@ async function submit() {
           <small class="hint">Mínimo de 8 caracteres, com maiúscula, minúscula e número.</small>
         </template>
       </Password>
-      <small v-if="errors.password" class="field-error">{{ errors.password }}</small>
+      <small v-if="errors.password" id="register-password-error" class="field-error">{{ errors.password }}</small>
     </div>
 
     <div class="field">
@@ -91,11 +99,14 @@ async function submit() {
         input-id="register-confirm"
         :feedback="false"
         toggle-mask
-        autocomplete="new-password"
+        :input-props="{
+          autocomplete: 'new-password',
+          'aria-describedby': errors.confirmPassword ? 'register-confirm-error' : undefined,
+        }"
         :invalid="!!errors.confirmPassword"
         fluid
       />
-      <small v-if="errors.confirmPassword" class="field-error">{{ errors.confirmPassword }}</small>
+      <small v-if="errors.confirmPassword" id="register-confirm-error" class="field-error">{{ errors.confirmPassword }}</small>
     </div>
 
     <Button type="submit" label="Criar conta" icon="pi pi-user-plus" :loading="loading" fluid />
