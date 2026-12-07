@@ -6,8 +6,12 @@ import { createMemoryHistory, createRouter } from 'vue-router'
 import PrimeVue from 'primevue/config'
 import ConfirmationService from 'primevue/confirmationservice'
 import Tooltip from 'primevue/tooltip'
-import { PrimeVueToastSymbol } from 'primevue/usetoast'
+import * as toastModule from 'primevue/usetoast'
+import type { ToastMessageOptions } from 'primevue/toast'
 import { ptBR } from '@/locale/pt-BR'
+
+// Exportado em tempo de execução pelo PrimeVue, mas ausente dos tipos publicados.
+const PrimeVueToastSymbol = (toastModule as unknown as { PrimeVueToastSymbol: symbol }).PrimeVueToastSymbol
 
 const Empty = defineComponent({ template: '<div />' })
 
@@ -34,7 +38,12 @@ export async function mountWithPlugins<C>(component: C, options: Options<C> = {}
   await router.push(route)
   await router.isReady()
 
-  const toast = { add: vi.fn(), remove: vi.fn(), removeGroup: vi.fn(), removeAllGroups: vi.fn() }
+  const toast = {
+    add: vi.fn<(message: ToastMessageOptions) => void>(),
+    remove: vi.fn<(message: ToastMessageOptions) => void>(),
+    removeGroup: vi.fn<(group: string) => void>(),
+    removeAllGroups: vi.fn<() => void>(),
+  }
 
   const wrapper = mount(component, {
     attachTo: document.body,
@@ -42,8 +51,8 @@ export async function mountWithPlugins<C>(component: C, options: Options<C> = {}
     global: {
       ...global,
       plugins: [[PrimeVue, { locale: ptBR }], ConfirmationService, router, pinia, ...(global?.plugins ?? [])],
-      directives: { tooltip: Tooltip, ...(global?.directives ?? {}) },
-      provide: { [PrimeVueToastSymbol as symbol]: toast, ...(global?.provide ?? {}) },
+      directives: { tooltip: Tooltip, ...global?.directives },
+      provide: { [PrimeVueToastSymbol]: toast, ...global?.provide },
     },
   } as ComponentMountingOptions<C>)
 
