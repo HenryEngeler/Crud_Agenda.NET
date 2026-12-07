@@ -96,4 +96,51 @@ public class UnitOfWorkTests(PostgresFixture fx)
 
         ex.Message.ShouldBe(ConcurrencyMessage);
     }
+
+    /// <summary>Semeia um contato e o carrega em dois contextos; o primeiro o exclui.</summary>
+    private async Task<(Agenda.Domain.Contacts.Contact Stale, ContactRepository Repo, AgendaDbContext Db)> DeletedElsewhereAsync()
+    {
+        var user = await fx.CreateUserAsync();
+        var contact = TestData.NewContact(user.Id);
+        await using (var seed = fx.CreateContext())
+        {
+            seed.Contacts.Add(contact);
+            await seed.SaveChangesAsync();
+        }
+
+        var db = fx.CreateContext();
+        var repo = new ContactRepository(db);
+        var stale = (await repo.GetByIdAsync(contact.Id, default))!;
+
+        await using (var other = fx.CreateContext())
+        {
+            var otherRepo = new ContactRepository(other);
+            otherRepo.Remove((await otherRepo.GetByIdAsync(contact.Id, default))!);
+            await new UnitOfWork(other).SaveChangesAsync(default);
+        }
+
+        return (stale, repo, db);
+    }
+
+    [Fact]
+    public async Task Excluir_contato_ja_excluido_por_outra_operacao_lanca_NotFound()
+    {
+        var (stale, repo, db) = await DeletedElsewhereAsync();
+        await using var _ = db;
+
+        repo.Remove(stale);
+
+        await Should.ThrowAsync<NotFoundException>(() => new UnitOfWork(db).SaveChangesAsync(default));
+    }
+
+    [Fact]
+    public async Task Atualizar_contato_excluido_por_outra_operacao_lanca_NotFound()
+    {
+        var (stale, _, db) = await DeletedElsewhereAsync();
+        await using var __ = db;
+
+        stale.Update(PersonName.Create("Nome Novo"), stale.Email, stale.Phone, PostgresFixture.Now);
+
+        await Should.ThrowAsync<NotFoundException>(() => new UnitOfWork(db).SaveChangesAsync(default));
+    }
 }

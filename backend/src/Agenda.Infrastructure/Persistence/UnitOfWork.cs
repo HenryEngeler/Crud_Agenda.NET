@@ -1,5 +1,6 @@
 using Agenda.Application.Abstractions;
 using Agenda.Application.Common.Exceptions;
+using Agenda.Domain.Contacts;
 using Agenda.Domain.Exceptions;
 using Agenda.Infrastructure.Persistence.Configurations;
 using Microsoft.EntityFrameworkCore;
@@ -24,14 +25,29 @@ public sealed class UnitOfWork(AgendaDbContext db) : IUnitOfWork
         [UserConfiguration.UniqueEmailIndex] = "Já existe uma conta com este e-mail.",
     };
 
+    /// <summary>Id do contato em conflito que já não existe no banco (excluído por outra operação), se houver.</summary>
+    private static async Task<Guid?> DeletedContactAsync(DbUpdateConcurrencyException ex, CancellationToken ct)
+    {
+        foreach (var entry in ex.Entries)
+        {
+            if (entry.Entity is Contact contact && await entry.GetDatabaseValuesAsync(ct) is null)
+                return contact.Id;
+        }
+
+        return null;
+    }
+
     public async Task SaveChangesAsync(CancellationToken ct)
     {
         try
         {
             await db.SaveChangesAsync(ct);
         }
-        catch (DbUpdateConcurrencyException)
+        catch (DbUpdateConcurrencyException ex)
         {
+            if (await DeletedContactAsync(ex, ct) is { } deletedId)
+                throw new NotFoundException("Contato", deletedId);
+
             throw new ConflictException("O contato foi alterado por outra operação. Recarregue e tente novamente.");
         }
         catch (DbUpdateException ex) when (ex.InnerException is PostgresException { SqlState: UniqueViolation } pg)
