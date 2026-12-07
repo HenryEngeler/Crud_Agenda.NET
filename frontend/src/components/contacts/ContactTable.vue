@@ -82,6 +82,7 @@ function onSort(event: DataTableSortEvent) {
     <Column field="name" header="Nome" sortable>
       <template #body="{ data }">
         <span class="name">{{ data.name }}</span>
+        <small class="name-phone">{{ data.phoneFormatted }}</small>
       </template>
     </Column>
 
@@ -91,7 +92,7 @@ function onSort(event: DataTableSortEvent) {
       </template>
     </Column>
 
-    <Column field="phone" header="Telefone">
+    <Column field="phone" header="Telefone" header-class="col-phone" body-class="col-phone">
       <template #body="{ data }">
         <a :href="`tel:+55${data.phone}`" class="phone">{{ data.phoneFormatted }}</a>
       </template>
@@ -156,6 +157,11 @@ function onSort(event: DataTableSortEvent) {
   font-weight: 500;
 }
 
+.name-phone {
+  display: none;
+  color: var(--p-text-muted-color);
+}
+
 .phone {
   white-space: nowrap;
 }
@@ -182,8 +188,17 @@ function onSort(event: DataTableSortEvent) {
 }
 
 @media (max-width: 640px) {
-  :deep(.col-email) {
+  :deep(.col-email),
+  :deep(.col-phone) {
     display: none;
+  }
+
+  .name-phone {
+    display: block;
+  }
+
+  :deep(.col-actions) {
+    width: auto;
   }
 }
 </style>
