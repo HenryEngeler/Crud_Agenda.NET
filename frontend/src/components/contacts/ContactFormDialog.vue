@@ -31,6 +31,8 @@ const staleVersion = ref(false)
 const reloaded = ref(false)
 // Cópia local: "Recarregar" troca pelo estado atual do servidor sem depender do pai.
 const current = ref<Contact | null>(null)
+// Muda a cada abertura: respostas de "Recarregar" de uma abertura anterior são ignoradas.
+let session = 0
 
 const isEdit = computed(() => current.value !== null)
 
@@ -45,6 +47,8 @@ function fill(contact: Contact | null) {
 watch(
   () => props.visible,
   (open) => {
+    session++
+    reloading.value = false
     if (!open) return
     reset()
     staleVersion.value = false
@@ -105,21 +109,24 @@ function gone() {
 /** Busca a versão atual do contato e mantém o diálogo aberto para o usuário revisar. */
 async function reload() {
   if (!current.value) return
+  const opened = session
   reloading.value = true
   try {
     const latest = await contactsApi.get(current.value.id)
+    if (opened !== session) return
     reset()
     staleVersion.value = false
     fill(latest)
     reloaded.value = true
     emit('reload')
   } catch (error) {
+    if (opened !== session) return
     const apiError = toApiError(error)
     if (apiError.status === 404) gone()
     else if (apiError.status !== 401)
       toast.add({ severity: 'error', summary: 'Erro', detail: apiError.message, life: 5000 })
   } finally {
-    reloading.value = false
+    if (opened === session) reloading.value = false
   }
 }
 </script>
@@ -131,7 +138,7 @@ async function reload() {
     :header="isEdit ? 'Editar contato' : 'Novo contato'"
     :style="{ width: '32rem' }"
     :breakpoints="{ '575px': '94vw' }"
-    :closable="!saving"
+    :closable="!saving && !reloading"
     @update:visible="emit('update:visible', $event)"
   >
     <form id="contact-form" class="contact-form" novalidate @submit.prevent="submit">
@@ -198,13 +205,14 @@ async function reload() {
     </form>
 
     <template #footer>
-      <Button label="Cancelar" severity="secondary" text :disabled="saving" @click="close" />
+      <Button label="Cancelar" severity="secondary" text :disabled="saving || reloading" @click="close" />
       <Button
         type="submit"
         form="contact-form"
         :label="isEdit ? 'Salvar' : 'Criar contato'"
         icon="pi pi-check"
         :loading="saving"
+        :disabled="reloading"
       />
     </template>
   </Dialog>

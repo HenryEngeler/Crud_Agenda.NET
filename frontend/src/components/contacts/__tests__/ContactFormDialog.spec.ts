@@ -135,6 +135,52 @@ describe('ContactFormDialog', () => {
     expect(wrapper.emitted('reload')).toHaveLength(1)
   })
 
+  it('recarregar que termina depois de fechar e abrir "Novo contato" é ignorado', async () => {
+    const save = vi.fn<Save>().mockRejectedValue(new ApiError(409, 'Conflito.', VERSION_CONFLICT))
+    let resolveGet!: (value: Contact) => void
+    vi.mocked(contactsApi.get).mockReturnValue(new Promise<Contact>((resolve) => (resolveGet = resolve)))
+    const { wrapper } = await setup(contact(), save)
+
+    await submit()
+    buttonByText('Recarregar').click()
+    await flush()
+    await wrapper.setProps({ visible: false })
+    await wrapper.setProps({ visible: true, contact: null })
+    await flush()
+    resolveGet(contact({ name: 'Ana Souza Lima', version: 2 }))
+    await flush()
+
+    expect(bodyText()).toContain('Novo contato')
+    expect(($('#contact-name') as HTMLInputElement).value).toBe('')
+  })
+
+  it('enquanto recarrega, salvar e cancelar ficam desabilitados', async () => {
+    const save = vi.fn<Save>().mockRejectedValue(new ApiError(409, 'Conflito.', VERSION_CONFLICT))
+    vi.mocked(contactsApi.get).mockReturnValue(new Promise<Contact>(() => {}))
+    await setup(contact(), save)
+
+    await submit()
+    buttonByText('Recarregar').click()
+    await flush()
+
+    expect(buttonByText('Salvar').disabled).toBe(true)
+    expect(buttonByText('Cancelar').disabled).toBe(true)
+  })
+
+  it('recarregar com erro do servidor avisa e mantém aberto', async () => {
+    const save = vi.fn<Save>().mockRejectedValue(new ApiError(409, 'Conflito.', VERSION_CONFLICT))
+    vi.mocked(contactsApi.get).mockRejectedValue(new ApiError(500, 'Erro interno.', 'Ocorreu um erro inesperado.'))
+    const { wrapper, toast } = await setup(contact(), save)
+
+    await submit()
+    buttonByText('Recarregar').click()
+    await flush()
+
+    expect(toast.add).toHaveBeenCalledWith(expect.objectContaining({ detail: 'Ocorreu um erro inesperado.' }))
+    expect(wrapper.emitted('update:visible')).toBeUndefined()
+    expect(buttonByText('Recarregar')).toBeDefined()
+  })
+
   it('salvar um contato excluído em outra aba avisa, fecha e recarrega a lista', async () => {
     const save = vi.fn<Save>().mockRejectedValue(new ApiError(404, 'Recurso não encontrado.', 'Contato não encontrado.'))
     const { wrapper, toast } = await setup(contact(), save)
