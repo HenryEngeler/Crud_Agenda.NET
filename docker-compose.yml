@@ -1,0 +1,87 @@
+# Sobe tudo: docker compose up --build
+#   App ......... http://localhost:8080
+#   Swagger ..... http://localhost:5080/swagger
+#   RabbitMQ .... http://localhost:15672 (usuário/senha: agenda/agenda)
+# Funciona sem .env (padrões locais abaixo). Para trocar valores: cp .env.example .env
+# As portas ficam só em 127.0.0.1: o painel do RabbitMQ e a API não ficam expostos na rede.
+
+name: agenda
+
+x-database: &database
+  ConnectionStrings__Postgres: "Host=postgres;Port=5432;Database=${POSTGRES_DB:-agenda};Username=${POSTGRES_USER:-agenda};Password=${POSTGRES_PASSWORD:-agenda}"
+
+x-rabbitmq: &rabbitmq
+  RabbitMq__HostName: rabbitmq
+  RabbitMq__Port: "5672"
+  RabbitMq__UserName: ${RABBITMQ_USER:-agenda}
+  RabbitMq__Password: ${RABBITMQ_PASSWORD:-agenda}
+
+services:
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-agenda}
+      POSTGRES_USER: ${POSTGRES_USER:-agenda}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-agenda}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  rabbitmq:
+    image: rabbitmq:4-management-alpine
+    environment:
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_USER:-agenda}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD:-agenda}
+    ports:
+      - "127.0.0.1:${RABBITMQ_MANAGEMENT_PORT:-15672}:15672"
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 20s
+
+  api:
+    build:
+      context: backend
+      dockerfile: src/Agenda.Api/Dockerfile
+    environment:
+      <<: [*database, *rabbitmq]
+      Jwt__Secret: ${JWT_SECRET:-troque-este-segredo-local-apenas-para-desenvolvimento}
+    ports:
+      - "127.0.0.1:${API_PORT:-5080}:8080"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+    restart: unless-stopped
+
+  worker:
+    build:
+      context: backend
+      dockerfile: src/Agenda.Worker/Dockerfile
+    environment:
+      <<: [*database, *rabbitmq]
+    depends_on:
+      rabbitmq:
+        condition: service_healthy
+      api: # a API aplica as migrations ao subir; saudável = tabelas prontas
+        condition: service_healthy
+    restart: unless-stopped
+
+  web:
+    build: frontend
+    ports:
+      - "127.0.0.1:${WEB_PORT:-8080}:80"
+    depends_on:
+      api:
+        condition: service_healthy
+    restart: unless-stopped
+
+volumes:
+  pgdata:
