@@ -13,7 +13,7 @@ CRUD de contatos (nome, e-mail e telefone) com autenticação, feito como desafi
 | Entity Framework | EF Core 10 + Npgsql (escrita, migrations, concorrência otimista) |
 | Bibliotecas acessórias | Dapper (leitura), Mapperly (mapeamento), FluentValidation, MediatR |
 | Swagger | Swashbuckle com esquema Bearer e comentários XML |
-| Clean code e cobertura de testes | 222 testes no backend (97% de linhas), 180 no front (91% de linhas) |
+| Clean code e cobertura de testes | 224 testes no backend (97% de linhas), 181 no front (91% de linhas) |
 | Diferencial: CQRS | Commands (EF) e queries (Dapper) separados via MediatR |
 | Diferencial: autenticação/segurança | JWT, hash de senha, isolamento por usuário |
 | Diferencial: RabbitMQ | Eventos de contato → Worker grava o histórico (com DLQ) |
@@ -63,7 +63,7 @@ Crie uma conta na tela de cadastro e comece a usar. As migrations são aplicadas
 Pré-requisitos: .NET 10 SDK, Node 24.12+ (ou 22.18+) e Docker (para Postgres e RabbitMQ).
 
 ```bash
-# 1. Postgres e RabbitMQ (mesmas credenciais do appsettings.json)
+# 1. Postgres e RabbitMQ (mesmas credenciais do appsettings.json e appsettings.Development.json)
 docker run -d --rm --name agenda-pg -p 5432:5432 \
   -e POSTGRES_USER=agenda -e POSTGRES_PASSWORD=agenda -e POSTGRES_DB=agenda postgres:17-alpine
 docker run -d --rm --name agenda-mq -p 5672:5672 -p 15672:15672 \
@@ -88,7 +88,7 @@ Sem `RabbitMq:HostName`, a API funciona normalmente e apenas loga os eventos; o 
 testes de integração sobem PostgreSQL e RabbitMQ reais em containers:
 
 ```bash
-dotnet test backend/Agenda.slnx      # 222 testes
+dotnet test backend/Agenda.slnx      # 224 testes
 backend/scripts/coverage.sh          # testes + relatório em backend/coverage/report/index.html
 ```
 
@@ -106,7 +106,7 @@ Hoje: Domain 96,9%, Application 99,6%, Api 98,9%, Infrastructure 95,3% (total 97
 
 ```bash
 cd frontend
-npm run test:unit -- --run           # 180 testes
+npm run test:unit -- --run           # 181 testes
 npm run test:coverage                # meta: 80% de linhas e funções (hoje 91% / 83%)
 npm run type-check && npm run lint
 ```
