@@ -3,6 +3,7 @@ using Agenda.Infrastructure.Messaging;
 using Agenda.Infrastructure.Security;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Options;
 using Shouldly;
 
@@ -75,5 +76,31 @@ public class DependencyInjectionTests(PostgresFixture fx)
         settings["RabbitMq:HostName"] = "host-que-nao-existe";
 
         Build(settings).GetRequiredService<IEventPublisher>().ShouldBeOfType<RabbitMqEventPublisher>();
+    }
+
+    private IServiceProvider BuildWorker(Dictionary<string, string?> settings)
+    {
+        var configuration = new ConfigurationBuilder().AddInMemoryCollection(settings).Build();
+        var services = new ServiceCollection();
+        services.AddLogging();
+        services.AddAuditWorker(configuration);
+        return services.BuildServiceProvider(new ServiceProviderOptions { ValidateOnBuild = true, ValidateScopes = true });
+    }
+
+    [Fact]
+    public void AddAuditWorker_sem_HostName_falha_com_mensagem_clara()
+        => Should.Throw<InvalidOperationException>(() => BuildWorker(ValidSettings()))
+            .Message.ShouldBe("RabbitMq:HostName não configurado: o Worker de auditoria precisa do RabbitMQ.");
+
+    [Fact]
+    public void AddAuditWorker_com_HostName_registra_o_consumidor()
+    {
+        var settings = ValidSettings();
+        settings["RabbitMq:HostName"] = "localhost";
+        var provider = BuildWorker(settings);
+
+        provider.GetServices<IHostedService>().ShouldContain(s => s is AuditConsumerService);
+        using var scope = provider.CreateScope();
+        scope.ServiceProvider.GetRequiredService<ContactAuditWriter>().ShouldNotBeNull();
     }
 }

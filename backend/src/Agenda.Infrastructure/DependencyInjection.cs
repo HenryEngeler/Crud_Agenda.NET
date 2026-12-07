@@ -23,6 +23,20 @@ public static class DependencyInjection
             .AddSecurity(configuration)
             .AddMessaging(configuration);
 
+    /// <summary>Worker de auditoria: persistência, RabbitMQ (obrigatório) e o consumidor da fila.</summary>
+    public static IServiceCollection AddAuditWorker(this IServiceCollection services, IConfiguration configuration)
+    {
+        if (string.IsNullOrWhiteSpace(configuration[$"{RabbitMqOptions.SectionName}:{nameof(RabbitMqOptions.HostName)}"]))
+            throw new InvalidOperationException(
+                "RabbitMq:HostName não configurado: o Worker de auditoria precisa do RabbitMQ.");
+
+        services
+            .AddPersistence(configuration)
+            .AddMessaging(configuration)
+            .AddHostedService<AuditConsumerService>();
+        return services;
+    }
+
     /// <summary>EF Core (escrita), Dapper (leitura) e relógio.</summary>
     public static IServiceCollection AddPersistence(this IServiceCollection services, IConfiguration configuration)
     {
