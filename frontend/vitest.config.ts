@@ -13,6 +13,14 @@ export default mergeConfig(
       setupFiles: ['./src/test/setup.ts'],
       // Node ≥ 25: desliga o localStorage experimental do Node (o jsdom fornece o seu).
       execArgv: ['--no-experimental-webstorage'],
+      coverage: {
+        provider: 'v8',
+        reporter: ['text-summary', 'text', 'html'],
+        reportsDirectory: 'coverage',
+        include: ['src/**/*.{ts,vue}'],
+        exclude: ['src/main.ts', 'src/locale/**', 'src/test/**', 'src/**/__tests__/**', 'src/**/*.d.ts'],
+        thresholds: { lines: 80, functions: 80 },
+      },
       restoreMocks: true,
     },
   }),

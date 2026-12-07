@@ -45,7 +45,8 @@ export const emailRule = requiredString('O e-mail é obrigatório.')
   })
 
 export const passwordRule = requiredString('A senha é obrigatória.').superRefine((value, ctx) => {
-  if (!value) ctx.addIssue({ code: 'custom', message: 'A senha é obrigatória.' })
+  // Como o NotEmpty do backend: só espaços conta como vazio.
+  if (!value.trim()) ctx.addIssue({ code: 'custom', message: 'A senha é obrigatória.' })
   else if (value.length < PASSWORD_MIN)
     ctx.addIssue({ code: 'custom', message: `A senha deve ter no mínimo ${PASSWORD_MIN} caracteres.` })
   else if (!/[A-Z]/.test(value))

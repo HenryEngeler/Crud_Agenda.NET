@@ -34,6 +34,13 @@ export function useContacts() {
     try {
       const result = await contactsApi.list({ ...query }, controller.signal)
       if (id !== requestId) return
+      // Página além da última (ex.: contatos excluídos em outra aba): vai para a última que existe.
+      const lastPage = Math.max(1, Math.ceil(result.totalCount / query.pageSize))
+      if (result.items.length === 0 && query.page > lastPage) {
+        query.page = lastPage
+        await load()
+        return
+      }
       items.value = result.items
       totalCount.value = result.totalCount
       lastError.value = null

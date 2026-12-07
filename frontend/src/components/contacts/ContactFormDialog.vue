@@ -7,14 +7,16 @@ import Button from 'primevue/button'
 import Message from 'primevue/message'
 import { useToast } from 'primevue/usetoast'
 import PhoneInput from './PhoneInput.vue'
-import type { Contact } from '@/api/contacts'
+import { contactsApi, type Contact } from '@/api/contacts'
+import { toApiError } from '@/api/errors'
 import { contactSchema, type ContactInput } from '@/validation/contact'
 import { useFormErrors } from '@/composables/useFormErrors'
 
 const props = defineProps<{
   visible: boolean
   contact: Contact | null
-  save: (input: ContactInput) => Promise<unknown>
+  /** Recebe o contato atual (pode ter sido recarregado no diálogo) para enviar a versão certa. */
+  save: (input: ContactInput, current: Contact | null) => Promise<unknown>
 }>()
 
 const emit = defineEmits<{ 'update:visible': [value: boolean]; reload: [] }>()
@@ -24,20 +26,34 @@ const { errors, formError, validate, applyApiError, reset } = useFormErrors()
 
 const form = reactive({ name: '', email: '', phone: '', isFavorite: false })
 const saving = ref(false)
+const reloading = ref(false)
 const staleVersion = ref(false)
+const reloaded = ref(false)
+// Cópia local: "Recarregar" troca pelo estado atual do servidor sem depender do pai.
+const current = ref<Contact | null>(null)
+// Muda a cada abertura: respostas de "Recarregar" de uma abertura anterior são ignoradas.
+let session = 0
 
-const isEdit = computed(() => props.contact !== null)
+const isEdit = computed(() => current.value !== null)
+
+function fill(contact: Contact | null) {
+  current.value = contact
+  form.name = contact?.name ?? ''
+  form.email = contact?.email ?? ''
+  form.phone = contact?.phone ?? ''
+  form.isFavorite = contact?.isFavorite ?? false
+}
 
 watch(
   () => props.visible,
   (open) => {
+    session++
+    reloading.value = false
     if (!open) return
     reset()
     staleVersion.value = false
-    form.name = props.contact?.name ?? ''
-    form.email = props.contact?.email ?? ''
-    form.phone = props.contact?.phone ?? ''
-    form.isFavorite = props.contact?.isFavorite ?? false
+    reloaded.value = false
+    fill(props.contact)
   },
   { immediate: true },
 )
@@ -57,8 +73,9 @@ async function submit() {
   if (!data) return
 
   saving.value = true
+  reloaded.value = false
   try {
-    await props.save(data)
+    await props.save(data, current.value)
     close()
   } catch (error) {
     const apiError = applyApiError(error)
@@ -71,9 +88,7 @@ async function submit() {
         staleVersion.value = true
       }
     } else if (apiError.status === 404) {
-      toast.add({ severity: 'warn', summary: 'Este contato não existe mais.', life: 4000 })
-      emit('reload')
-      close()
+      gone()
     } else if (apiError.status === 0 || apiError.status >= 500) {
       formError.value = null
       toast.add({ severity: 'error', summary: 'Erro', detail: apiError.message, life: 5000 })
@@ -85,9 +100,34 @@ async function submit() {
   }
 }
 
-function reloadAndClose() {
+function gone() {
+  toast.add({ severity: 'warn', summary: 'Este contato não existe mais.', life: 4000 })
   emit('reload')
   close()
+}
+
+/** Busca a versão atual do contato e mantém o diálogo aberto para o usuário revisar. */
+async function reload() {
+  if (!current.value) return
+  const opened = session
+  reloading.value = true
+  try {
+    const latest = await contactsApi.get(current.value.id)
+    if (opened !== session) return
+    reset()
+    staleVersion.value = false
+    fill(latest)
+    reloaded.value = true
+    emit('reload')
+  } catch (error) {
+    if (opened !== session) return
+    const apiError = toApiError(error)
+    if (apiError.status === 404) gone()
+    else if (apiError.status !== 401)
+      toast.add({ severity: 'error', summary: 'Erro', detail: apiError.message, life: 5000 })
+  } finally {
+    if (opened === session) reloading.value = false
+  }
 }
 </script>
 
@@ -98,10 +138,13 @@ function reloadAndClose() {
     :header="isEdit ? 'Editar contato' : 'Novo contato'"
     :style="{ width: '32rem' }"
     :breakpoints="{ '575px': '94vw' }"
-    :closable="!saving"
+    :closable="!saving && !reloading"
     @update:visible="emit('update:visible', $event)"
   >
     <form id="contact-form" class="contact-form" novalidate @submit.prevent="submit">
+      <Message v-if="reloaded" severity="info" :closable="false">
+        Os dados foram recarregados. Revise e salve novamente.
+      </Message>
       <Message v-if="formError" severity="error" :closable="false">
         {{ formError }}
         <Button
@@ -111,7 +154,8 @@ function reloadAndClose() {
           size="small"
           text
           class="reload"
-          @click="reloadAndClose"
+          :loading="reloading"
+          @click="reload"
         />
       </Message>
 
@@ -161,13 +205,14 @@ function reloadAndClose() {
     </form>
 
     <template #footer>
-      <Button label="Cancelar" severity="secondary" text :disabled="saving" @click="close" />
+      <Button label="Cancelar" severity="secondary" text :disabled="saving || reloading" @click="close" />
       <Button
         type="submit"
         form="contact-form"
         :label="isEdit ? 'Salvar' : 'Criar contato'"
         icon="pi pi-check"
         :loading="saving"
+        :disabled="reloading"
       />
     </template>
   </Dialog>

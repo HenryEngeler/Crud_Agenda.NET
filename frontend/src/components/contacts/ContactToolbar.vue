@@ -13,7 +13,10 @@ const emit = defineEmits<{ 'update:search': [value: string]; create: [] }>()
 const term = ref(props.search)
 const debounced = useDebouncedRef(term, 300)
 
-watch(debounced, (value) => emit('update:search', value))
+// Espaços nas pontas não mudam a busca (a API ignora): só emite quando o termo efetivo muda.
+watch(debounced, (value) => {
+  if (value.trim() !== props.search.trim()) emit('update:search', value)
+})
 watch(
   () => props.search,
   (value) => {
