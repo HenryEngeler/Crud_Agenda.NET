@@ -5,6 +5,7 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Options;
+using Npgsql;
 using Shouldly;
 
 namespace Agenda.Infrastructure.Tests;
@@ -43,6 +44,17 @@ public class DependencyInjectionTests(PostgresFixture fx)
         sp.GetRequiredService<ITokenService>().ShouldNotBeNull();
         sp.GetRequiredService<IDateTimeProvider>().ShouldNotBeNull();
         sp.GetRequiredService<IEventPublisher>().ShouldNotBeNull();
+    }
+
+    [Fact]
+    public async Task DataSource_e_descartado_com_o_container()
+    {
+        var provider = (ServiceProvider)Build(ValidSettings());
+        var dataSource = provider.GetRequiredService<NpgsqlDataSource>();
+
+        await provider.DisposeAsync();
+
+        await Should.ThrowAsync<ObjectDisposedException>(async () => await dataSource.OpenConnectionAsync());
     }
 
     [Fact]

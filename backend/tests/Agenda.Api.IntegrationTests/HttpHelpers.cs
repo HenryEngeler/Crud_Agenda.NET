@@ -42,8 +42,8 @@ public static class HttpHelpers
     public static string CreateToken(
         Guid userId,
         string secret = ApiFactory.JwtSecret,
-        string issuer = "agenda-api",
-        string audience = "agenda-web",
+        string issuer = TestJwt.Issuer,
+        string audience = TestJwt.Audience,
         DateTime? expires = null)
     {
         var expiresAt = expires ?? DateTime.UtcNow.AddMinutes(10);
